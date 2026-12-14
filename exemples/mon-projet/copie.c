@@ -4,6 +4,6 @@
 
 void accueil(char *nom) {
     char tampon[32];
-    strcpy(tampon, nom);
-    printf(tampon);
+    snprintf(tampon, sizeof(tampon), "%s", nom);
+    printf("%s", tampon);
 }

@@ -1,0 +1,35 @@
+rules:
+  - id: secflow.csharp.cwe-88.injection-arguments
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Valeur variable passée à « $CMD » sans « -- » avant elle : une valeur qui commence par « - »
+      sera lue comme une option (par exemple --checkpoint-action=exec=… pour tar), ce qui peut
+      exécuter une commande. Ajoutez psi.ArgumentList.Add("--") juste avant les valeurs venant de l'utilisateur.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              var $PSI = new ProcessStartInfo("$CMD", ...);
+              ...
+          - pattern-inside: |
+              var $PSI = new ProcessStartInfo("$CMD", ...) { ... };
+              ...
+      - pattern: $PSI.ArgumentList.Add($ARG);
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^(tar|git|curl|wget|find|ssh|scp|rsync|zip|unzip|7z)(\.exe)?$
+      - metavariable-pattern:
+          metavariable: $ARG
+          patterns:
+            - pattern: $X
+            - pattern-not: '"..."'
+      - pattern-not-inside: |
+          $PSI.ArgumentList.Add("--");
+          ...
+    metadata:
+      cwe:
+        - "CWE-88: Improper Neutralization of Argument Delimiters in a Command ('Argument Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/88.html

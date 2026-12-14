@@ -1,0 +1,29 @@
+rules:
+  - id: secflow.python.cwe-88.injection-arguments
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Valeur variable passée à « $CMD » sans « -- » avant elle : une valeur qui commence par « - »
+      sera lue comme une option (par exemple --checkpoint-action=exec=… pour tar), ce qui peut
+      exécuter une commande. Ajoutez "--" juste avant les valeurs venant de l'utilisateur.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$F(["$CMD", ..., $ARG, ...], ...)
+          - pattern: os.execvp("$CMD", ["$CMD", ..., $ARG, ...])
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^(tar|git|curl|wget|find|ssh|scp|rsync|zip|unzip|7z|xargs)(\.exe)?$
+      - metavariable-pattern:
+          metavariable: $ARG
+          patterns:
+            - pattern: $X
+            - pattern-not: '"..."'
+      - pattern-not: subprocess.$F(["$CMD", ..., "--", ...], ...)
+      - pattern-not: os.execvp("$CMD", ["$CMD", ..., "--", ...])
+    metadata:
+      cwe:
+        - "CWE-88: Improper Neutralization of Argument Delimiters in a Command ('Argument Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/88.html

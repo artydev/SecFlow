@@ -1,5 +1,6 @@
 # Sorties des analyses et données locales du portail
 tmp/
+travail/
 documents/
 output/
 runs.jsonl
@@ -22,3 +23,8 @@ exemples/mon-projet/users.db
 # Secrets locaux
 .env
 mcp.json
+
+# Fichiers de travail de CSAgent
+csagent.log
+csagent.pid
+csflow_worker_*/

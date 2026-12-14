@@ -2,18 +2,19 @@
 # Ne pas utiliser en production.
 import os
 import sqlite3
+import subprocess
 
 from config import DB_PATH, ADMIN_PASSWORD
 
 
 def get_user(name):
     conn = sqlite3.connect(DB_PATH)
-    rows = conn.execute("SELECT * FROM users WHERE name = '" + name + "'").fetchall()
+    rows = conn.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchall()
     return rows
 
 
 def sauvegarde(dossier):
-    os.system("tar czf sauvegarde.tgz " + dossier)
+    subprocess.run(["tar", "czf", "sauvegarde.tgz", dossier])
 
 
 def login(name, password):

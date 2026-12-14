@@ -48,17 +48,19 @@ Essai rapide : `python secflow.py run workflows/scan_regles_seules.yaml` analyse
 | Workflow | IA | Usage |
 |---|---|---|
 | `scan_regles_seules.yaml` | non | code sensible, intégration continue, premier essai |
-| `scan_cwe.yaml` | oui (CSAgent) | tri des résultats, correction validée, nouvelle analyse |
+| `scan_cwe.yaml` | oui (CSAgent) | tri des résultats, correction sur une copie, relecture du diff, nouvelle analyse |
 
-Le dépôt analysé est un paramètre (`repository`). Pour `scan_cwe.yaml`, ce doit être une **copie** placée sous le dossier SecFlow : CSAgent n'écrit que dans son dossier courant.
+Le dépôt analysé est un paramètre (`repository`), relatif au dossier SecFlow ou absolu (`'C:\dev\mon-appli'`).
+
+`scan_cwe.yaml` ne modifie **jamais** le dépôt d'origine : il le copie dans `travail/<lancement>/` et CSAgent corrige cette copie. Le diff des corrections (`output/<lancement>/corrections.diff`) est présenté pour relecture avant d'être gardé, car une correction peut créer une nouvelle faille ; la nouvelle analyse de la copie le vérifie. Pour appliquer les corrections à l'original après relecture : placez-vous dans le dossier analysé et lancez `git apply <chemin du diff>`.
 
 ## Règles
 
 ```
 rules/
 ├── c-memoire/    CWE-120 (copie non bornée), CWE-134 (format non contrôlé)
-├── csharp/       CWE-89 (SQL), CWE-78 (commande), CWE-798 (secrets, chaînes de connexion), CWE-327 (crypto faible)
-├── injections/   CWE-89 (SQL, Python), CWE-78 (commande shell, Python)
+├── csharp/       CWE-89 (SQL), CWE-78 (commande), CWE-88 (arguments), CWE-798 (secrets, chaînes de connexion), CWE-327 (crypto faible)
+├── injections/   CWE-89 (SQL, Python), CWE-78 (commande shell, Python), CWE-88 (arguments, Python)
 └── secrets/      CWE-798 (identifiants en dur, Python)
 ```
 

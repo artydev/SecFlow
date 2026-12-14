@@ -4,14 +4,16 @@
 #
 #  Pour le code sensible (Diffusion Restreinte ou au-delà) : rien ne quitte la
 #  machine, aucun modèle n'est appelé. Produit un SARIF, un bilan JSON par CWE
-#  (lu par les cartes du portail) et un rapport Markdown.
+#  (lu par les cartes du portail), un rapport Markdown et une page HTML ouverte
+#  dans le navigateur, y compris quand aucune règle ne se déclenche.
 #  Lecture seule : le code analysé n'est jamais modifié.
 # ════════════════════════════════════════════════════════════════════════════
 name: scan-regles-seules
 category: Sécurité
 description: >-
   Analyse statique du dépôt avec les règles CWE de SecFlow, sans IA ni
-  connexion sortante. Rapport par CWE dans tmp/scan/.
+  connexion sortante. Rapport par CWE dans tmp/scan/, page HTML ouverte
+  dans le navigateur.
 
 inputs:
   repository: 'exemples/mon-projet'
@@ -26,10 +28,11 @@ steps:
     content: ''
     next: scan
 
+  # --no-git-ignore : analyse tous les fichiers du dossier, même non suivis par git.
   - id: scan
     type: shell
     description: Analyse statique (règles CWE) vers SARIF
-    cmd: 'semgrep scan --config {{ regles }} --metrics=off --sarif --output tmp/scan/resultats.sarif {{ repository }}'
+    cmd: 'semgrep scan --config {{ regles }} --metrics=off --no-git-ignore --sarif --output tmp/scan/resultats.sarif {{ repository }}'
     timeout: 900
     next: resume
 
@@ -38,10 +41,7 @@ steps:
     description: Regroupement des résultats par CWE
     path: 'tmp/scan/resultats.sarif'
     summary_path: 'tmp/scan/bilan.json'
-    next_if:
-      - when: {">": [{"var": "resume.total"}, 0]}
-        goto: rapport
-      - goto: fin_sans_resultat
+    next: rapport
 
   - id: rapport
     type: file_write
@@ -54,12 +54,99 @@ steps:
       Résultats : {{ resume.total }}
 
       {{ resume.output }}
-    next: fin
+    next: page
 
-  - id: fin_sans_resultat
-    type: end
-    message: "Aucune règle ne s'est déclenchée sur {{ repository }}."
+  # Page HTML construite depuis le SARIF : tout est échappé (html.escape), les
+  # résultats sont groupés par CWE, chaque fichier est un lien cliquable.
+  # Le chemin du dépôt est passé en chaîne brute (r'''…''') : les « \ » des
+  # chemins Windows ne sont pas pris pour des séquences d'échappement.
+  - id: page
+    type: python
+    description: Page HTML du résultat, ouverte dans le navigateur
+    code: |
+      import html, json, os, pathlib, re, sys, webbrowser
+      from collections import defaultdict
+
+      depot = r'''{{ repository }}'''
+      sortie = pathlib.Path('output/{{ run_id }}/rapport.html').resolve()
+      sarif = json.loads(pathlib.Path('tmp/scan/resultats.sarif').read_text(encoding='utf-8'))
+
+      def cwes(valeurs):
+          return sorted({'CWE-' + m for v in valeurs or [] for m in re.findall(r'CWE-(\d+)', str(v))},
+                        key=lambda c: int(c[4:]))
+
+      groupes = defaultdict(list)
+      nb_regles = 0
+      for run in sarif.get('runs', []):
+          nb_regles += len(run.get('tool', {}).get('driver', {}).get('rules') or [])
+          regles = {r.get('id'): cwes((r.get('properties') or {}).get('tags'))
+                    for r in run.get('tool', {}).get('driver', {}).get('rules') or []}
+          for res in run.get('results', []):
+              loc = (res.get('locations') or [{}])[0].get('physicalLocation', {})
+              uri = loc.get('artifactLocation', {}).get('uri', '?')
+              ligne = loc.get('region', {}).get('startLine', '?')
+              fichier = pathlib.Path(uri.replace('%20', ' ')).resolve()
+              regle = (res.get('ruleId') or '?').split('.')[-1]
+              message = ' '.join((res.get('message') or {}).get('text', '').split())
+              for cwe in cwes((res.get('properties') or {}).get('tags')) or regles.get(res.get('ruleId')) or ['CWE ?']:
+                  groupes[cwe].append((uri, ligne, fichier.as_uri() if fichier.exists() else '', regle, message))
+
+      e = html.escape
+      total = sum(len(v) for v in groupes.values())
+      sections = []
+      for cwe in sorted(groupes, key=lambda c: int(c[4:]) if c[4:].isdigit() else 99999):
+          num = cwe[4:]
+          lignes = ''.join(
+              '<tr><td>' + (f'<a href="{e(lien)}">{e(uri)}</a>' if lien else e(uri)) + f':{e(str(ln))}</td>'
+              f'<td><code>{e(regle)}</code></td><td>{e(msg)}</td></tr>'
+              for uri, ln, lien, regle, msg in sorted(groupes[cwe], key=lambda r: (r[0], str(r[1]))))
+          titre = (f'<a href="https://cwe.mitre.org/data/definitions/{num}.html">{e(cwe)}</a>'
+                   if num.isdigit() else e(cwe))
+          sections.append(f'<h2>{titre} <span class="n">{len(groupes[cwe])}</span></h2>'
+                          f'<table><tr><th>Emplacement</th><th>Règle</th><th>Problème et correction</th></tr>{lignes}</table>')
+
+      # Pas de f-string ici : FlowPortal remplacerait les accolades doubles du CSS par du vide.
+      modele = '''<!DOCTYPE html>
+      <html lang="fr"><head><meta charset="utf-8"><title>Analyse CWE de __DEPOT__</title>
+      <style>
+        body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 1100px; padding: 0 1rem; color: #1f2328; }
+        h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+        .meta { color: #59636e; margin-top: 0; }
+        h2 { font-size: 1.15rem; margin-top: 2rem; }
+        h2 a { color: inherit; }
+        .n { background: #cf222e; color: #fff; border-radius: 1rem; padding: .05rem .6rem; font-size: .85rem; }
+        table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+        th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid #d1d9e0; }
+        th { background: #f6f8fa; }
+        td:first-child { white-space: nowrap; }
+        code { font-size: .85rem; }
+        .vide { background: #dafbe1; border: 1px solid #aceebb; border-radius: .5rem; padding: 1rem; }
+      </style></head><body>
+      <h1>Analyse CWE de __DEPOT__</h1>
+      <p class="meta">__DATE__ · __TOTAL__ résultat(s) · __TYPES__ type(s) de faille · analyse par règles, sans IA</p>
+      __SECTIONS__
+      </body></html>'''
+      if not groupes:
+          sections = ['<p class="vide">Aucune règle ne s\'est déclenchée. ' + str(nb_regles) + ' règle(s) appliquée(s) '
+                      'à <code>' + e(depot) + '</code>. Vérifiez que ce dossier contient bien du code '
+                      'dans un langage couvert par les règles (C, C#, Python).</p>']
+      page = (modele.replace('__DEPOT__', e(depot)).replace('__DATE__', e('{{ now }}'))
+                    .replace('__TOTAL__', str(total)).replace('__TYPES__', str(len(groupes)))
+                    .replace('__SECTIONS__', ''.join(sections)))
+
+      sortie.parent.mkdir(parents=True, exist_ok=True)
+      sortie.write_text(page, encoding='utf-8')
+      print('Page écrite : ' + str(sortie))
+
+      try:
+          if sys.platform.startswith('win'):
+              os.startfile(str(sortie))
+          elif not webbrowser.open(sortie.as_uri()):
+              print('Aucun navigateur lancé ; ouvrez : ' + sortie.as_uri())
+      except Exception as exc:
+          print('Ouverture impossible (' + str(exc) + ') ; ouvrez : ' + sortie.as_uri())
+    next: fin
 
   - id: fin
     type: end
-    message: "{{ resume.total }} résultat(s). Rapport : tmp/scan/rapport.md, SARIF : tmp/scan/resultats.sarif"
+    message: "{{ resume.total }} résultat(s). Page : output/{{ run_id }}/rapport.html, rapport : tmp/scan/rapport.md, SARIF : tmp/scan/resultats.sarif"
