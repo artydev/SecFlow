@@ -1,0 +1,25 @@
+rules:
+  - id: secflow.csharp.cwe-78.commande-construite
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Commande système construite à partir d'une valeur : risque d'injection de commande.
+      N'appelez pas cmd.exe ou un shell ; lancez le programme directement et passez chaque
+      argument séparément avec ProcessStartInfo.ArgumentList.
+    patterns:
+      - pattern-either:
+          - pattern: Process.Start($FILE, "..." + $X)
+          - pattern: Process.Start($FILE, "..." + $X + "...")
+          - pattern: Process.Start($FILE, $"...")
+          - pattern: $PSI.Arguments = "..." + $X
+          - pattern: $PSI.Arguments = "..." + $X + "..."
+          - pattern: $PSI.Arguments = $"..."
+      - pattern-not: Process.Start($FILE, "...")
+      - pattern-not: $PSI.Arguments = "..."
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html

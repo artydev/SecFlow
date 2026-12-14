@@ -1,0 +1,29 @@
+rules:
+  - id: secflow.csharp.cwe-89.sql-construite
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Requête SQL construite à partir d'une valeur (concaténation, chaîne interpolée ou
+      String.Format) : risque d'injection SQL. Utilisez des paramètres :
+      cmd.Parameters.AddWithValue("@nom", nom) avec "... WHERE Nom = @nom".
+    patterns:
+      - pattern-either:
+          - pattern: new SqlCommand("..." + $X, ...)
+          - pattern: new SqlCommand("..." + $X + "...", ...)
+          - pattern: new SqlCommand($"...", ...)
+          - pattern: new SqlCommand(String.Format(...), ...)
+          - pattern: new SqlCommand(string.Format(...), ...)
+          - pattern: $CMD.CommandText = "..." + $X
+          - pattern: $CMD.CommandText = "..." + $X + "..."
+          - pattern: $CMD.CommandText = $"..."
+          - pattern: $CMD.CommandText = String.Format(...)
+          - pattern: $CMD.CommandText = string.Format(...)
+      - pattern-not: new SqlCommand("...", ...)
+      - pattern-not: $CMD.CommandText = "..."
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html

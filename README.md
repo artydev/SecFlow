@@ -41,7 +41,7 @@ Le script récupère FlowPortal (sous-module `flowportal/`), lui applique les po
 
 Les résultats sont écrits dans `tmp/scan/` : `resultats.sarif` (lisible par VS Code, GitHub, GitLab), `bilan.json` (nombre de résultats par CWE) et `rapport.md`.
 
-Essai rapide : `python secflow.py run workflows/scan_regles_seules.yaml` analyse `exemples/mon-projet`, qui contient cinq failles volontaires (CWE-89, 78, 798, 120, 134).
+Essai rapide : `python secflow.py run workflows/scan_regles_seules.yaml` analyse `exemples/mon-projet`, qui contient dix failles volontaires en Python, C et C# (CWE-89, 78, 798, 327, 120, 134).
 
 ## Workflows
 
@@ -57,6 +57,7 @@ Le dépôt analysé est un paramètre (`repository`). Pour `scan_cwe.yaml`, ce d
 ```
 rules/
 ├── c-memoire/    CWE-120 (copie non bornée), CWE-134 (format non contrôlé)
+├── csharp/       CWE-89 (SQL), CWE-78 (commande), CWE-798 (secrets, chaînes de connexion), CWE-327 (crypto faible)
 ├── injections/   CWE-89 (SQL, Python), CWE-78 (commande shell, Python)
 └── secrets/      CWE-798 (identifiants en dur, Python)
 ```

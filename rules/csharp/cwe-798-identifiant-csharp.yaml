@@ -1,0 +1,46 @@
+rules:
+  - id: secflow.csharp.cwe-798.identifiant-en-dur
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Identifiant ou secret écrit en clair dans le code ($NAME). Il finit dans l'historique git
+      et chez tous ceux qui ont accès au dépôt. Lisez-le depuis la configuration protégée,
+      une variable d'environnement ou un coffre à secrets.
+    patterns:
+      - pattern-either:
+          - pattern: $TYPE $NAME = "...";
+          - pattern: $NAME = "..."
+      - pattern-not: $TYPE $NAME = "";
+      - pattern-not: $NAME = ""
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(password|passwd|pwd|secret|api_?key|token|motdepasse|mdp).*
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+
+  - id: secflow.csharp.cwe-798.mot-de-passe-chaine-connexion
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Chaîne de connexion contenant un mot de passe en clair. Utilisez l'authentification
+      Windows (Integrated Security=true) ou lisez la chaîne depuis une configuration protégée.
+    options:
+      # Ne signaler que le littéral lui-même, pas chaque usage de la constante qui le contient.
+      constant_propagation: false
+    patterns:
+      - pattern: '"$STR"'
+      - metavariable-regex:
+          metavariable: $STR
+          regex: (?i).*(password|pwd)\s*=\s*[^;\s].*
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html

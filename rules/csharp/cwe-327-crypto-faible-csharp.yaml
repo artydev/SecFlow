@@ -1,0 +1,25 @@
+rules:
+  - id: secflow.csharp.cwe-327.algorithme-faible
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Algorithme cryptographique cassé ou obsolète (MD5, SHA-1, DES, 3DES, RC2). Pour une empreinte,
+      utilisez SHA256 ; pour un mot de passe, Rfc2898DeriveBytes (PBKDF2) ; pour chiffrer, Aes.
+    pattern-either:
+      - pattern: MD5.Create(...)
+      - pattern: SHA1.Create(...)
+      - pattern: DES.Create(...)
+      - pattern: TripleDES.Create(...)
+      - pattern: RC2.Create(...)
+      - pattern: new MD5CryptoServiceProvider(...)
+      - pattern: new SHA1CryptoServiceProvider(...)
+      - pattern: new SHA1Managed(...)
+      - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new TripleDESCryptoServiceProvider(...)
+    metadata:
+      cwe:
+        - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: HIGH
+      references:
+        - https://cwe.mitre.org/data/definitions/327.html

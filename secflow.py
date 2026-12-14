@@ -80,7 +80,26 @@ def main(argv: list) -> int:
                                      for n in (cfg.get("analyseur", "semgrep"), "semgrep", "opengrep"))), None)
         if not scanner:
             sys.exit(f"Ni semgrep ni opengrep n'est installé : {sys.executable} -m pip install semgrep")
-        return subprocess.call([scanner, "--test", "--metrics=off", str(ROOT / "rules")], env=env)
+        if os.name != "nt":
+            return subprocess.call([scanner, "--test", "--metrics=off", str(ROOT / "rules")], env=env)
+        # Sous Windows, `semgrep --test` lance un processus par règle en parallèle ; ils se disputent
+        # ~/.semgrep/settings.yml, que Windows verrouille (PermissionError). On teste donc une règle à la fois.
+        echecs = []
+        regles = sorted((ROOT / "rules").rglob("*.yaml"))
+        for regle in regles:
+            exemples = [p for p in regle.parent.glob(regle.stem + ".*") if p.suffix not in (".yaml", ".yml")]
+            if not exemples:
+                print(f"  ?  {regle.relative_to(ROOT)} : aucun fichier d'exemples")
+                continue
+            r = subprocess.run([scanner, "--test", "--metrics=off", "--config", str(regle), *map(str, exemples)],
+                               env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            ok = r.returncode == 0 and "All tests passed" in (r.stdout + r.stderr)
+            print(f"  {'✓' if ok else '✗'}  {regle.relative_to(ROOT)}")
+            if not ok:
+                echecs.append(regle)
+                print((r.stdout + r.stderr).strip())
+        print(f"\n{len(regles) - len(echecs)}/{len(regles)} fichiers de règles OK")
+        return 1 if echecs else 0
 
     fp = flowportal_dir(cfg)
     env = environment(cfg)
