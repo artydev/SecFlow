@@ -1,0 +1,130 @@
+From 65bf09509a3e6f75335135abb2962896be09824b Mon Sep 17 00:00:00 2001
+From: SecFlow <secflow@localhost>
+Date: Mon, 14 Dec 2026 16:09:08 +0100
+Subject: [PATCH] =?UTF-8?q?Nom=20de=20la=20distribution=20dans=20l'interfa?=
+ =?UTF-8?q?ce=20(titre=20de=20fen=C3=AAtre,=20en-t=C3=AAtes)=20:=20ui/bran?=
+ =?UTF-8?q?d.js,=20product=5Finfo()?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app.py         |  8 ++++++++
+ ui/brand.js    | 20 ++++++++++++++++++++
+ ui/chat.html   |  3 ++-
+ ui/index.html  |  3 ++-
+ ui/portal.html |  3 ++-
+ 5 files changed, 34 insertions(+), 3 deletions(-)
+ create mode 100644 ui/brand.js
+
+diff --git a/app.py b/app.py
+index d40536b..6253a7b 100644
+--- a/app.py
++++ b/app.py
+@@ -356,6 +356,14 @@ def run_workflow(path: str) -> dict:
+     return _start_run(path)
+ 
+ 
++@eel.expose
++def product_info() -> dict:
++    """Nom affiché par l'interface (ui/brand.js) : celui de la distribution (distribution.json ou
++    FLOWPORTAL_NOM), sinon rien et l'interface garde « FlowPortal »."""
++    return {"nom": DISTRIBUTION.get("nom") or os.environ.get("FLOWPORTAL_NOM") or None,
++            "sous_titre": DISTRIBUTION.get("sous_titre") or os.environ.get("FLOWPORTAL_SOUS_TITRE") or None}
++
++
+ @eel.expose
+ def dev_mode() -> bool:
+     """CSFLOW_DEBUG=1 : garde la console de développement du navigateur (F12, clic droit › Inspecter)."""
+diff --git a/ui/brand.js b/ui/brand.js
+new file mode 100644
+index 0000000..d68df8e
+--- /dev/null
++++ b/ui/brand.js
+@@ -0,0 +1,20 @@
++// Nom affiché : celui de la distribution de FlowPortal (SecFlow…) s'il y en a une.
++// Remplace « FlowPortal » / « CSFlow » dans le titre de la fenêtre, les titres h1 et les éléments [data-brand] ;
++// le sous-titre va dans [data-brand-sous-titre]. Les vues dessinées en JavaScript lisent window.FLOWPORTAL_PRODUIT.
++(function () {
++  var motif = /FlowPortal|CSFlow/g;
++  function appliquer(info) {
++    if (!info || !info.nom) return;
++    window.FLOWPORTAL_PRODUIT = info;
++    document.title = document.title.replace(motif, info.nom);
++    document.querySelectorAll('h1, [data-brand]').forEach(function (el) {
++      el.childNodes.forEach(function (n) {
++        if (n.nodeType === 3) n.nodeValue = n.nodeValue.replace(motif, info.nom);
++      });
++    });
++    var sous = document.querySelector('[data-brand-sous-titre]');
++    if (sous && info.sous_titre) sous.textContent = info.sous_titre;
++    if (window.m && typeof window.m.redraw === 'function') window.m.redraw();
++  }
++  try { eel.product_info()(appliquer); } catch (e) { /* interface ouverte hors de l'application */ }
++})();
+diff --git a/ui/chat.html b/ui/chat.html
+index a6b7ace..b8fe632 100644
+--- a/ui/chat.html
++++ b/ui/chat.html
+@@ -518,7 +518,7 @@ body[data-view="dev"]    .simple-only { display:none !important; }
+       <span id="chat-voice-status" role="status" aria-live="polite"></span>
+       <span id="chat-voice-error" role="alert" hidden></span>
+     </div>
+-    <p class="chat-input-hint">FlowPortal génère et exécute des workflows YAML · vos fichiers restent locaux</p>
++    <p class="chat-input-hint" data-brand>FlowPortal génère et exécute des workflows YAML · vos fichiers restent locaux</p>
+   </div>
+ 
+ </main>
+@@ -560,6 +560,7 @@ body[data-view="dev"]    .simple-only { display:none !important; }
+ </div>
+ 
+ <script type="text/javascript" src="/eel.js"></script>
++<script src="/brand.js"></script>
+ <script src="/core.js"></script>
+ <script src="/html-template.js"></script>
+ <script src="/state.js"></script>
+diff --git a/ui/index.html b/ui/index.html
+index 52968ca..a7edbfc 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -404,6 +404,7 @@ body.dragging { user-select: none; -webkit-user-select: none; }
+ 
+ <!-- Pont EEL (servi automatiquement par EEL sur localhost) -->
+ <script type="text/javascript" src="/eel.js"></script>
++<script src="/brand.js"></script>
+ 
+ <!-- Umai 0.6.0 (dist/umai.min.js, fichier officiel npm, embarqué : aucun CDN) -->
+ <script>
+@@ -892,7 +893,7 @@ const Header = () => {
+   return m('header.top',
+     m('div.mark', { 'aria-hidden': 'true' }, 'CS'),
+     m('div.brand',
+-      m('h1', 'CS', m('span', 'Flow')),
++      m('h1', window.FLOWPORTAL_PRODUIT ? window.FLOWPORTAL_PRODUIT.nom : ['CS', m('span', 'Flow')]),
+       m('p.tagline', 'Workflows orchestrés en Python, propulsés par CSAgent')),
+     m('div.spacer'),
+     m('button.icon-top', {
+diff --git a/ui/portal.html b/ui/portal.html
+index 73feb78..3989e57 100644
+--- a/ui/portal.html
++++ b/ui/portal.html
+@@ -3,7 +3,7 @@
+ <title>FlowPortal</title>
+ <link rel="stylesheet" href="/portal.css">
+ </head><body><div class="page">
+-<header><div><h1>FlowPortal</h1><p>Lancez un workflow en un clic. Chaque carte est un fichier YAML.</p></div>
++<header><div><h1>FlowPortal</h1><p data-brand-sous-titre>Lancez un workflow en un clic. Chaque carte est un fichier YAML.</p></div>
+ <div class="status-chips"><span class="status-chip" id="status-chip-workflow-count"></span><span class="status-chip" id="status-chip-engine-state"></span><span class="status-chip" id="status-chip-agent"><span class="status-dot" style="background:var(--human)"></span>CSAgent…</span><a class="status-chip" href="/chat.html">💬 Chat</a><a class="status-chip" href="/index.html">Interface classique</a><button class="button-secondary" id="theme-toggle-button">Thème</button></div></header>
+ <div id="notice-banner"></div>
+ <div class="toolbar"><input id="search-input" type="search" placeholder="Rechercher un workflow" aria-label="Rechercher">
+@@ -38,6 +38,7 @@
+ <dialog id="run-result-dialog" class="fullscreen"><div class="fullscreen-panel"><div class="fullscreen-header"><div><h2 id="run-result-title"></h2><div class="run-meta" id="run-result-meta"></div></div><div class="button-row"><button class="button-primary" id="run-result-relaunch-button">Relancer</button><button class="button-secondary" id="run-result-close-button">Fermer</button></div></div><div class="tab-bar" role="tablist" id="run-result-tabs"></div><div class="run-result-body" id="run-result-body"></div></div></dialog>
+ 
+ <script type="text/javascript" src="/eel.js"></script>
++<script src="/brand.js"></script>
+ <script src="/core.js"></script>
+ <script src="/html-template.js"></script>
+ <script src="/state.js"></script>
+-- 
+2.43.0
+

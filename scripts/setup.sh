@@ -4,19 +4,21 @@
 set -e
 cd "$(dirname "$0")/.."
 
-PATCH=patches/0001-flowportal-points-extension.patch
-
 if [ ! -f flowportal/engine.py ]; then
   echo "Récupération de FlowPortal…"
   git submodule update --init flowportal
 fi
 
-if grep -q FLOWPORTAL_EXTRA_NODES flowportal/nodes/__init__.py; then
-  echo "Points d'extension déjà présents dans FlowPortal."
-else
-  echo "Application de $PATCH…"
-  git -C flowportal apply "../$PATCH"
-fi
+# Applique chaque patch listé dans patches/marqueurs.txt, sauf s'il est déjà appliqué.
+grep -v '^#' patches/marqueurs.txt | while IFS='|' read -r patch fichier marqueur; do
+  [ -z "$patch" ] && continue
+  if grep -qF "$marqueur" "flowportal/$fichier"; then
+    echo "Déjà appliqué : $patch"
+  else
+    echo "Application de $patch…"
+    git -C flowportal apply "../patches/$patch" || { echo "Impossible d'appliquer $patch : la version de FlowPortal ne correspond pas."; exit 1; }
+  fi
+done || exit 1
 
 PY=${PYTHON:-python3}
 "$PY" -m pip install -q -r requirements.txt -r flowportal/requirements.txt

@@ -52,6 +52,45 @@ if os.environ.get("FLOWPORTAL_HOME"):
     APP_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _distribution() -> dict:
+    """Point d'extension : une distribution de FlowPortal (SecFlow, par exemple) embarque dans l'exe un
+    fichier distribution.json qui la configure, sans lanceur ni variable à définir à la main :
+
+        {"nom": "SecFlow",
+         "copier": ["rules", "outils"],                       dossiers embarqués copiés à côté de l'exe
+         "env": {"FLOWPORTAL_EXTRA_NODES": "{app}/nodes"},     valeurs par défaut ({app} = dossier des données)
+         "env_verrouille": {"FLOWPORTAL_ALLOWED_NODES": "…"},  valeurs imposées, même si la variable existe déjà
+         "path": ["{app}/outils", "%APPDATA%/Python/Python3*/Scripts"]}   ajoutés en tête du PATH (motifs admis)
+
+    Doit passer avant tout import de `nodes` ou `engine` : les nœuds lisent ces variables à leur chargement."""
+    import glob
+    import json
+    fichier = RES_DIR / "distribution.json"
+    if not fichier.is_file():
+        return {}
+    dist = json.loads(fichier.read_text(encoding="utf-8"))
+    app = str(APP_DIR)
+
+    def valeur(v) -> str:
+        return os.path.expandvars(str(v).replace("{app}", app))
+
+    for cle, v in (dist.get("env") or {}).items():
+        os.environ.setdefault(cle, valeur(v))
+    for cle, v in (dist.get("env_verrouille") or {}).items():
+        os.environ[cle] = valeur(v)
+    dossiers = []
+    for motif in dist.get("path") or []:
+        for d in sorted(glob.glob(valeur(motif))) or [valeur(motif)]:
+            if d not in dossiers:
+                dossiers.append(d)
+    if dossiers:
+        os.environ["PATH"] = os.pathsep.join(dossiers + [os.environ.get("PATH", "")])
+    return dist
+
+
+DISTRIBUTION = _distribution()
+
+
 def _seed(name: str) -> None:
     """Premier lancement : copie à côté de l'exe ce qui est embarqué (sans jamais écraser)."""
     src, dst = RES_DIR / name, APP_DIR / name
@@ -63,7 +102,8 @@ def _seed(name: str) -> None:
         shutil.copy2(src, dst)
 
 
-for _name in ("workflows", "library", "csflow.schema.json", "CSFLOW_LLM_GUIDE.md", "REFERENCE.md"):
+for _name in ("workflows", "library", "csflow.schema.json", "CSFLOW_LLM_GUIDE.md", "REFERENCE.md",
+              *DISTRIBUTION.get("copier", [])):
     _seed(_name)
 (APP_DIR / "tmp").mkdir(exist_ok=True)
 (APP_DIR / "documents").mkdir(exist_ok=True)      # où l'utilisateur dépose ses fichiers (bac à sable : output/ et documents/)
@@ -314,6 +354,14 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
 @eel.expose
 def run_workflow(path: str) -> dict:
     return _start_run(path)
+
+
+@eel.expose
+def product_info() -> dict:
+    """Nom affiché par l'interface (ui/brand.js) : celui de la distribution (distribution.json ou
+    FLOWPORTAL_NOM), sinon rien et l'interface garde « FlowPortal »."""
+    return {"nom": DISTRIBUTION.get("nom") or os.environ.get("FLOWPORTAL_NOM") or None,
+            "sous_titre": DISTRIBUTION.get("sous_titre") or os.environ.get("FLOWPORTAL_SOUS_TITRE") or None}
 
 
 @eel.expose

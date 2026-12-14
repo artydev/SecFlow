@@ -404,6 +404,7 @@ body.dragging { user-select: none; -webkit-user-select: none; }
 
 <!-- Pont EEL (servi automatiquement par EEL sur localhost) -->
 <script type="text/javascript" src="/eel.js"></script>
+<script src="/brand.js"></script>
 
 <!-- Umai 0.6.0 (dist/umai.min.js, fichier officiel npm, embarqué : aucun CDN) -->
 <script>
@@ -892,7 +893,7 @@ const Header = () => {
   return m('header.top',
     m('div.mark', { 'aria-hidden': 'true' }, 'CS'),
     m('div.brand',
-      m('h1', 'CS', m('span', 'Flow')),
+      m('h1', window.FLOWPORTAL_PRODUIT ? window.FLOWPORTAL_PRODUIT.nom : ['CS', m('span', 'Flow')]),
       m('p.tagline', 'Workflows orchestrés en Python, propulsés par CSAgent')),
     m('div.spacer'),
     m('button.icon-top', {

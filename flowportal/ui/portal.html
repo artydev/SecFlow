@@ -3,7 +3,7 @@
 <title>FlowPortal</title>
 <link rel="stylesheet" href="/portal.css">
 </head><body><div class="page">
-<header><div><h1>FlowPortal</h1><p>Lancez un workflow en un clic. Chaque carte est un fichier YAML.</p></div>
+<header><div><h1>FlowPortal</h1><p data-brand-sous-titre>Lancez un workflow en un clic. Chaque carte est un fichier YAML.</p></div>
 <div class="status-chips"><span class="status-chip" id="status-chip-workflow-count"></span><span class="status-chip" id="status-chip-engine-state"></span><span class="status-chip" id="status-chip-agent"><span class="status-dot" style="background:var(--human)"></span>CSAgent…</span><a class="status-chip" href="/chat.html">💬 Chat</a><a class="status-chip" href="/index.html">Interface classique</a><button class="button-secondary" id="theme-toggle-button">Thème</button></div></header>
 <div id="notice-banner"></div>
 <div class="toolbar"><input id="search-input" type="search" placeholder="Rechercher un workflow" aria-label="Rechercher">
@@ -38,6 +38,7 @@
 <dialog id="run-result-dialog" class="fullscreen"><div class="fullscreen-panel"><div class="fullscreen-header"><div><h2 id="run-result-title"></h2><div class="run-meta" id="run-result-meta"></div></div><div class="button-row"><button class="button-primary" id="run-result-relaunch-button">Relancer</button><button class="button-secondary" id="run-result-close-button">Fermer</button></div></div><div class="tab-bar" role="tablist" id="run-result-tabs"></div><div class="run-result-body" id="run-result-body"></div></div></dialog>
 
 <script type="text/javascript" src="/eel.js"></script>
+<script src="/brand.js"></script>
 <script src="/core.js"></script>
 <script src="/html-template.js"></script>
 <script src="/state.js"></script>

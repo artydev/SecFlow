@@ -5,19 +5,20 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0.."
 
-set PATCH=patches\0001-flowportal-points-extension.patch
-
 if not exist flowportal\engine.py (
   echo Récupération de FlowPortal...
   git submodule update --init flowportal || goto :erreur
 )
 
-findstr /c:"FLOWPORTAL_EXTRA_NODES" flowportal\nodes\__init__.py >nul
-if errorlevel 1 (
-  echo Application de %PATCH%...
-  git -C flowportal apply "..\%PATCH%" || goto :erreur
-) else (
-  echo Points d'extension déjà présents dans FlowPortal.
+rem Applique chaque patch listé dans patches\marqueurs.txt, sauf s'il est déjà appliqué.
+for /f "usebackq eol=# tokens=1,2,* delims=|" %%a in ("patches\marqueurs.txt") do (
+  findstr /l /c:"%%c" "flowportal\%%b" >nul
+  if errorlevel 1 (
+    echo Application de %%a...
+    git -C flowportal apply "..\patches\%%a" || goto :erreur
+  ) else (
+    echo Déjà appliqué : %%a
+  )
 )
 
 if "%PYTHON%"=="" set PYTHON=python

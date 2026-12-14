@@ -1,0 +1,77 @@
+From 3b638a7ac56c7dc45785e1fb6af68a8917a47d6d Mon Sep 17 00:00:00 2001
+From: SecFlow <secflow@localhost>
+Date: Mon, 14 Dec 2026 15:52:55 +0100
+Subject: [PATCH] =?UTF-8?q?Point=20d'extension=20:=20distribution.json=20e?=
+ =?UTF-8?q?mbarqu=C3=A9=20(variables,=20PATH,=20dossiers=20copi=C3=A9s=20a?=
+ =?UTF-8?q?u=20premier=20lancement)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app.py | 42 +++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 1 deletion(-)
+
+diff --git a/app.py b/app.py
+index 40d4050..d40536b 100644
+--- a/app.py
++++ b/app.py
+@@ -52,6 +52,45 @@ if os.environ.get("FLOWPORTAL_HOME"):
+     APP_DIR.mkdir(parents=True, exist_ok=True)
+ 
+ 
++def _distribution() -> dict:
++    """Point d'extension : une distribution de FlowPortal (SecFlow, par exemple) embarque dans l'exe un
++    fichier distribution.json qui la configure, sans lanceur ni variable à définir à la main :
++
++        {"nom": "SecFlow",
++         "copier": ["rules", "outils"],                       dossiers embarqués copiés à côté de l'exe
++         "env": {"FLOWPORTAL_EXTRA_NODES": "{app}/nodes"},     valeurs par défaut ({app} = dossier des données)
++         "env_verrouille": {"FLOWPORTAL_ALLOWED_NODES": "…"},  valeurs imposées, même si la variable existe déjà
++         "path": ["{app}/outils", "%APPDATA%/Python/Python3*/Scripts"]}   ajoutés en tête du PATH (motifs admis)
++
++    Doit passer avant tout import de `nodes` ou `engine` : les nœuds lisent ces variables à leur chargement."""
++    import glob
++    import json
++    fichier = RES_DIR / "distribution.json"
++    if not fichier.is_file():
++        return {}
++    dist = json.loads(fichier.read_text(encoding="utf-8"))
++    app = str(APP_DIR)
++
++    def valeur(v) -> str:
++        return os.path.expandvars(str(v).replace("{app}", app))
++
++    for cle, v in (dist.get("env") or {}).items():
++        os.environ.setdefault(cle, valeur(v))
++    for cle, v in (dist.get("env_verrouille") or {}).items():
++        os.environ[cle] = valeur(v)
++    dossiers = []
++    for motif in dist.get("path") or []:
++        for d in sorted(glob.glob(valeur(motif))) or [valeur(motif)]:
++            if d not in dossiers:
++                dossiers.append(d)
++    if dossiers:
++        os.environ["PATH"] = os.pathsep.join(dossiers + [os.environ.get("PATH", "")])
++    return dist
++
++
++DISTRIBUTION = _distribution()
++
++
+ def _seed(name: str) -> None:
+     """Premier lancement : copie à côté de l'exe ce qui est embarqué (sans jamais écraser)."""
+     src, dst = RES_DIR / name, APP_DIR / name
+@@ -63,7 +102,8 @@ def _seed(name: str) -> None:
+         shutil.copy2(src, dst)
+ 
+ 
+-for _name in ("workflows", "library", "csflow.schema.json", "CSFLOW_LLM_GUIDE.md", "REFERENCE.md"):
++for _name in ("workflows", "library", "csflow.schema.json", "CSFLOW_LLM_GUIDE.md", "REFERENCE.md",
++              *DISTRIBUTION.get("copier", [])):
+     _seed(_name)
+ (APP_DIR / "tmp").mkdir(exist_ok=True)
+ (APP_DIR / "documents").mkdir(exist_ok=True)      # où l'utilisateur dépose ses fichiers (bac à sable : output/ et documents/)
+-- 
+2.43.0
+

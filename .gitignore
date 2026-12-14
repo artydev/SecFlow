@@ -28,3 +28,6 @@ mcp.json
 csagent.log
 csagent.pid
 csflow_worker_*/
+
+# Compilation Nuitka
+build/

@@ -43,6 +43,22 @@ Les résultats sont écrits dans `tmp/scan/` : `resultats.sarif` (lisible par VS
 
 Essai rapide : `python secflow.py run workflows/scan_regles_seules.yaml` analyse `exemples/mon-projet`, qui contient dix failles volontaires en Python, C et C# (CWE-89, 78, 798, 327, 120, 134).
 
+## Compiler SecFlow.exe (Nuitka)
+
+```
+python -m pip install nuitka
+python secflow.py build
+```
+
+Produit **un seul fichier**, `build/SecFlow.exe`, à distribuer tel quel. Copié dans un dossier vide et lancé, il crée à côté de lui, au premier lancement, `workflows/`, `rules/`, `outils/`, `nodes/`, `exemples/`, `tmp/` et `output/`, sans jamais écraser un fichier existant.
+
+- **Configuration intégrée** : `secflow.yaml` est lu à la compilation et embarqué (`distribution.json`). Les types d'étape autorisés sont **imposés** par l'exe : ni une variable d'environnement ni un fichier modifié ne peuvent les élargir. Modifier `secflow.yaml` demande de recompiler.
+- **Python n'est pas nécessaire** sur le poste cible, l'analyseur si : `opengrep.exe` posé dans `outils/` à côté de l'exe (binaire autonome), ou Semgrep installé par pip (ses dossiers `Scripts` sont ajoutés au `PATH` automatiquement).
+- **Mise à jour** : un nouvel `SecFlow.exe` ne remplace pas les dossiers déjà créés. Pour reprendre les règles ou workflows livrés, renommez l'ancien dossier (`rules` → `rules.ancien`) avant de relancer.
+- **Compilateur C** : Nuitka télécharge MinGW64 s'il n'en trouve pas (passer par le proxy si besoin). Les options après `build` sont transmises à Nuitka, par exemple `python secflow.py build --msvc=latest`.
+- **Icône** : un fichier `secflow.ico` à la racine du dépôt est utilisé s'il existe.
+- La compilation nécessite les deux patches de `patches/` appliqués à FlowPortal (le script setup le fait).
+
 ## Workflows
 
 | Workflow | IA | Usage |

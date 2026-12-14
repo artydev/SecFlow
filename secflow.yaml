@@ -2,6 +2,9 @@
 
 nom: SecFlow
 
+# Sous-titre affiché sous le nom, en haut du portail.
+sous_titre: Analyse de sécurité du code, mappée sur les CWE. Lancez une analyse en un clic.
+
 # Dossier où se trouve FlowPortal (sous-module git, installé par scripts/setup).
 flowportal: flowportal
 

@@ -1,0 +1,6 @@
+# Un patch par ligne : fichier du patch, fichier de FlowPortal modifié, texte que le patch y ajoute.
+# Le texte présent = patch déjà appliqué. Ajoutez une ligne pour chaque nouveau patch.
+0001-flowportal-points-extension.patch|nodes/__init__.py|FLOWPORTAL_EXTRA_NODES
+0002-flowportal-distribution.patch|app.py|DISTRIBUTION = _distribution()
+0003-flowportal-nom-affiche.patch|ui/brand.js|eel.product_info()
+0004-flowportal-tasklist-encodage.patch|csagent_worker.py|return str(pid) in (out or "")

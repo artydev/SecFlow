@@ -109,9 +109,11 @@ def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
     if _IS_WINDOWS:
+        # errors="replace" : tasklist écrit dans l'encodage de la console (0xFF = espace insécable des
+        # tailles mémoire en français) ; décodée en UTF-8 (PYTHONUTF8=1), sa sortie ferait planter la lecture.
         out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, creationflags=0x08000000).stdout
-        return str(pid) in out
+                             capture_output=True, text=True, errors="replace", creationflags=0x08000000).stdout
+        return str(pid) in (out or "")
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -125,8 +127,9 @@ def _process_text(pid: int) -> str:
     """Nom / ligne de commande du processus, en minuscules ('' si inconnu) : sert à ne tuer que CSAgent."""
     try:
         if _IS_WINDOWS:
-            return subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                                  capture_output=True, text=True, creationflags=0x08000000).stdout.lower()
+            return (subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                   capture_output=True, text=True, errors="replace",
+                                   creationflags=0x08000000).stdout or "").lower()
         return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").lower()
     except OSError:
         return ""
