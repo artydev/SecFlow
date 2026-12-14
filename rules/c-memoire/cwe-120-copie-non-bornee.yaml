@@ -1,0 +1,20 @@
+rules:
+  - id: secflow.c.cwe-120.copie-non-bornee
+    languages: [c]
+    severity: ERROR
+    message: >-
+      Copie sans contrôle de taille : risque de débordement de tampon.
+      Utilisez une fonction bornée (snprintf, strncpy avec terminaison explicite, strlcpy, fgets).
+    pattern-either:
+      - pattern: strcpy($DST, $SRC)
+      - pattern: strcat($DST, $SRC)
+      - pattern: sprintf($DST, $FMT, ...)
+      - pattern: vsprintf($DST, $FMT, $ARGS)
+      - pattern: gets($BUF)
+    metadata:
+      cwe:
+        - "CWE-120: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/120.html

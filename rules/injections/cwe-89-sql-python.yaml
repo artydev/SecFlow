@@ -1,0 +1,24 @@
+rules:
+  - id: secflow.python.cwe-89.sql-construite
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Requête SQL construite à partir d'une valeur (concaténation, f-string, % ou format) :
+      risque d'injection SQL. Utilisez une requête paramétrée : execute("... WHERE nom = ?", (nom,)).
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.execute("..." + $X, ...)
+          - pattern: $CUR.execute("..." + $X + "...", ...)
+          - pattern: $CUR.execute(f"...", ...)
+          - pattern: $CUR.execute("..." % $X, ...)
+          - pattern: $CUR.execute("...".format(...), ...)
+          - pattern: $CUR.executemany("..." + $X, ...)
+          - pattern: $CUR.executemany(f"...", ...)
+      - pattern-not: $CUR.execute("...", ...)
+    metadata:
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/89.html

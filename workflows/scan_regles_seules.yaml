@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../flowportal/csflow.schema.json
+# ════════════════════════════════════════════════════════════════════════════
+#  Analyse CWE par règles seules, sans IA
+#
+#  Pour le code sensible (Diffusion Restreinte ou au-delà) : rien ne quitte la
+#  machine, aucun modèle n'est appelé. Produit un SARIF, un bilan JSON par CWE
+#  (lu par les cartes du portail) et un rapport Markdown.
+#  Lecture seule : le code analysé n'est jamais modifié.
+# ════════════════════════════════════════════════════════════════════════════
+name: scan-regles-seules
+category: Sécurité
+description: >-
+  Analyse statique du dépôt avec les règles CWE de SecFlow, sans IA ni
+  connexion sortante. Rapport par CWE dans tmp/scan/.
+
+inputs:
+  repository: 'exemples/mon-projet'
+  regles: 'rules'
+
+steps:
+
+  - id: dossier
+    type: file_write
+    description: Création du dossier de sortie
+    path: 'tmp/scan/.keep'
+    content: ''
+    next: scan
+
+  - id: scan
+    type: shell
+    description: Analyse statique (règles CWE) vers SARIF
+    cmd: 'semgrep scan --config {{ regles }} --metrics=off --sarif --output tmp/scan/resultats.sarif {{ repository }}'
+    timeout: 900
+    next: resume
+
+  - id: resume
+    type: sarif_summary
+    description: Regroupement des résultats par CWE
+    path: 'tmp/scan/resultats.sarif'
+    summary_path: 'tmp/scan/bilan.json'
+    next_if:
+      - when: {">": [{"var": "resume.total"}, 0]}
+        goto: rapport
+      - goto: fin_sans_resultat
+
+  - id: rapport
+    type: file_write
+    description: Rapport Markdown
+    path: 'tmp/scan/rapport.md'
+    content: |
+      # Analyse CWE de {{ repository }}
+
+      Date : {{ now }}
+      Résultats : {{ resume.total }}
+
+      {{ resume.output }}
+    next: fin
+
+  - id: fin_sans_resultat
+    type: end
+    message: "Aucune règle ne s'est déclenchée sur {{ repository }}."
+
+  - id: fin
+    type: end
+    message: "{{ resume.total }} résultat(s). Rapport : tmp/scan/rapport.md, SARIF : tmp/scan/resultats.sarif"

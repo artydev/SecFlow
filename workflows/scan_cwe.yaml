@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=../flowportal/csflow.schema.json
+# ════════════════════════════════════════════════════════════════════════════
+#  Analyse CWE avec tri et correction assistés par CSAgent
+#
+#  1. Semgrep produit les résultats (déterministe, reproductible) ;
+#  2. CSAgent trie vrais et faux positifs, sans rien modifier ;
+#  3. un humain valide ; 4. CSAgent corrige ; 5. nouvelle analyse.
+#  Le SARIF brut reste dans tmp/scan/ : le tri n'écarte rien définitivement.
+#
+#  CSAgent n'écrit que dans son dossier courant : le dépôt analysé doit être
+#  une COPIE placée sous ce dossier (par défaut exemples/mon-projet).
+# ════════════════════════════════════════════════════════════════════════════
+name: scan-cwe
+category: Sécurité
+description: >-
+  Analyse statique mappée sur les CWE, puis tri et correction assistés par
+  CSAgent avec validation humaine, et nouvelle analyse de vérification.
+
+inputs:
+  repository: 'exemples/mon-projet'
+  regles: 'rules'
+
+steps:
+
+  - id: dossier
+    type: file_write
+    description: Création du dossier de sortie
+    path: 'tmp/scan/.keep'
+    content: ''
+    next: scan
+
+  # ── 1. analyse déterministe : la source de vérité ─────────────────────────
+  - id: scan
+    type: shell
+    description: Analyse statique (règles CWE) vers SARIF
+    cmd: 'semgrep scan --config {{ regles }} --metrics=off --sarif --output tmp/scan/resultats.sarif {{ repository }}'
+    timeout: 900
+    next: resume
+
+  - id: resume
+    type: sarif_summary
+    description: Regroupement des résultats par CWE
+    path: 'tmp/scan/resultats.sarif'
+    summary_path: 'tmp/scan/bilan.json'
+    next_if:
+      - when: {">": [{"var": "resume.total"}, 0]}
+        goto: tri
+      - goto: fin_sans_resultat
+
+  # ── 2. tri par CSAgent : il annote, il ne décide pas ──────────────────────
+  - id: tri
+    type: agent
+    description: Tri des résultats (vrais ou faux positifs)
+    prompt: |
+      Voici les résultats d'une analyse statique, groupés par CWE :
+
+      {{ resume.output }}
+
+      Pour chaque résultat, lis le code concerné dans {{ repository }} (chemins relatifs uniquement)
+      et classe-le : « vrai positif », « faux positif probable » ou « à vérifier ».
+      Justifie en une ligne. Ne modifie aucun fichier.
+    next: validation
+
+  - id: validation
+    type: human_approval
+    description: Validation humaine
+    message: "Tri terminé. Corriger les résultats classés « vrai positif » ?"
+    on_approve: correction
+    on_reject: fin_sans_correction
+
+  # ── 3. correction, puis nouvelle analyse ──────────────────────────────────
+  - id: correction
+    type: agent
+    description: Correction des vrais positifs
+    prompt: |
+      Corrige uniquement les résultats classés « vrai positif » :
+
+      {{ tri.output }}
+
+      Travaille dans {{ repository }}, avec des chemins relatifs uniquement.
+      Résume chaque changement en une ligne : fichier, ligne, correction.
+    next: verification
+
+  - id: verification
+    type: shell
+    description: Nouvelle analyse après correction
+    cmd: 'semgrep scan --config {{ regles }} --metrics=off --error --quiet {{ repository }}'
+    timeout: 900
+    continue_on_error: true
+    next: fin
+
+  - id: fin_sans_resultat
+    type: end
+    message: "Aucune règle ne s'est déclenchée sur {{ repository }}."
+
+  - id: fin_sans_correction
+    type: end
+    message: "Analyse et tri terminés, aucune modification. SARIF : tmp/scan/resultats.sarif"
+
+  - id: fin
+    type: end
+    message: "Corrections appliquées. Code retour de la nouvelle analyse : {{ verification.returncode }} (0 = plus aucun résultat)."

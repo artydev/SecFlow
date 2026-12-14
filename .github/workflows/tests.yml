@@ -1,0 +1,32 @@
+name: Tests SecFlow
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  regles:
+    name: Règles CWE (semgrep --test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyyaml semgrep
+      - run: python secflow.py test-regles
+
+  workflows:
+    name: Workflows et analyse de l'exemple
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sh scripts/setup.sh
+      - run: python secflow.py check
+      - run: python secflow.py run workflows/scan_regles_seules.yaml
+      - run: test -s tmp/scan/rapport.md

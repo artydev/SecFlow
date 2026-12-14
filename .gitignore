@@ -1,0 +1,24 @@
+# Sorties des analyses et données locales du portail
+tmp/
+documents/
+output/
+runs.jsonl
+*.bak
+workflows/.corbeille/
+
+# Fichiers que FlowPortal copie au premier lancement
+csflow.schema.json
+CSFLOW_LLM_GUIDE.md
+REFERENCE.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Base de l'exemple
+exemples/mon-projet/users.db
+
+# Secrets locaux
+.env
+mcp.json

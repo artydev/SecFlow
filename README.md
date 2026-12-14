@@ -1,0 +1,111 @@
+# SecFlow
+
+Analyse de sécurité du code, mappée sur les CWE, avec tri et correction assistés par IA et validation humaine.
+
+SecFlow est une **distribution de [FlowPortal](https://github.com/artydev/FlowPortal)** dédiée à la sécurité. Il ne copie pas FlowPortal : il l'utilise comme sous-module git, à une version fixée, et lui ajoute ses propres règles, workflows et nœuds.
+
+```
+Règles CWE ──► Analyse Semgrep ──► SARIF ──► Regroupement par CWE ──► Tri par CSAgent
+                                                                         │
+       Portail (cartes, historique) ◄── Nouvelle analyse ◄── Correction ◄┴─ Validation humaine
+```
+
+- **La détection est déterministe** : ce sont les règles qui trouvent les failles, pas l'IA. La même analyse donne le même résultat.
+- **L'IA annote, elle ne décide pas** : CSAgent trie et propose des corrections ; rien n'est modifié sans accord humain.
+- **Mode sans IA** pour le code sensible : rien ne quitte la machine.
+
+## Installation
+
+Prérequis : Git, Python 3.10 ou plus récent.
+
+```bash
+git clone --recurse-submodules <url-de-votre-dépôt>/SecFlow.git
+cd SecFlow
+sh scripts/setup.sh          # Linux / WSL
+scripts\setup.bat            # Windows
+```
+
+Le script récupère FlowPortal (sous-module `flowportal/`), lui applique les points d'extension (`patches/`) et installe les dépendances (PyYAML, Semgrep, Eel).
+
+**Réseau avec proxy** : définissez `HTTPS_PROXY` avant le script, ou pour git seul : `git -c http.proxy=http://proxy:port submodule update --init`. Sur l'intranet sans proxy, retirez la variable.
+
+## Utilisation
+
+| Commande | Effet |
+|---|---|
+| `python secflow.py` | ouvre le portail SecFlow |
+| `python secflow.py run workflows/scan_regles_seules.yaml` | analyse sans IA, en console |
+| `python secflow.py check` | valide les workflows |
+| `python secflow.py test-regles` | teste chaque règle sur ses exemples |
+| `python secflow.py noeuds` | liste les types d'étape autorisés |
+
+Les résultats sont écrits dans `tmp/scan/` : `resultats.sarif` (lisible par VS Code, GitHub, GitLab), `bilan.json` (nombre de résultats par CWE) et `rapport.md`.
+
+Essai rapide : `python secflow.py run workflows/scan_regles_seules.yaml` analyse `exemples/mon-projet`, qui contient cinq failles volontaires (CWE-89, 78, 798, 120, 134).
+
+## Workflows
+
+| Workflow | IA | Usage |
+|---|---|---|
+| `scan_regles_seules.yaml` | non | code sensible, intégration continue, premier essai |
+| `scan_cwe.yaml` | oui (CSAgent) | tri des résultats, correction validée, nouvelle analyse |
+
+Le dépôt analysé est un paramètre (`repository`). Pour `scan_cwe.yaml`, ce doit être une **copie** placée sous le dossier SecFlow : CSAgent n'écrit que dans son dossier courant.
+
+## Règles
+
+```
+rules/
+├── c-memoire/    CWE-120 (copie non bornée), CWE-134 (format non contrôlé)
+├── injections/   CWE-89 (SQL, Python), CWE-78 (commande shell, Python)
+└── secrets/      CWE-798 (identifiants en dur, Python)
+```
+
+Chaque règle `xxx.yaml` a un fichier d'exemples du même nom (`xxx.c`, `xxx.py`) annoté `ruleid:` (doit être détecté) et `ok:` (ne doit pas l'être). `python secflow.py test-regles` vérifie les deux.
+
+**Ajouter une règle** : créez `rules/<famille>/cwe-<n>-<nom>.yaml` avec `metadata.cwe` renseigné (c'est ce qui regroupe les résultats par CWE), puis son fichier d'exemples, et lancez les tests.
+
+Ces règles sont écrites pour SecFlow et publiées sous licence MIT. Les règles officielles de Semgrep sont sous la *Semgrep Rules License* : utilisables en interne, mais pas dans un produit ou un service distribué. N'en copiez pas ici.
+
+## Sécurité du déploiement
+
+`secflow.yaml` liste les **types d'étape autorisés**. Par défaut, ni appels HTTP ni MCP : un workflow qui en utilise est refusé à la validation. Ajoutez-les seulement si un workflow en a besoin.
+
+Pour l'homologation, retenez aussi :
+- Semgrep est lancé avec `--metrics=off` et sans vérification de version : aucune connexion sortante pendant l'analyse ;
+- CSAgent doit tourner avec un compte aux droits limités, sur une copie du code ;
+- l'IA (Albert API ou modèle interne) n'est appelée que par `scan_cwe.yaml`.
+
+**Opengrep** (licence LGPL, fonctionne sous Windows) peut remplacer Semgrep : même format de règles, même SARIF. Remplacez `semgrep` par `opengrep` dans les workflows et dans `secflow.yaml`.
+
+## Organisation du dépôt
+
+```
+SecFlow/
+├── flowportal/        FlowPortal (sous-module, version fixée)
+├── patches/           points d'extension appliqués à FlowPortal
+├── nodes/             nœuds propres à SecFlow (sarif_summary)
+├── workflows/         workflows de sécurité
+├── library/           modèles de workflows (vide pour l'instant)
+├── rules/             règles CWE et leurs exemples
+├── exemples/          projet avec failles volontaires, pour essayer
+├── scripts/           installation
+├── secflow.py         lanceur
+└── secflow.yaml       configuration
+```
+
+## Points d'extension de FlowPortal
+
+`patches/0001-flowportal-points-extension.patch` ajoute à FlowPortal trois variables d'environnement, sans effet quand elles sont absentes :
+
+| Variable | Rôle |
+|---|---|
+| `FLOWPORTAL_HOME` | dossier des données (workflows, library, tmp) |
+| `FLOWPORTAL_EXTRA_NODES` | fichiers ou dossiers de nœuds supplémentaires |
+| `FLOWPORTAL_ALLOWED_NODES` | types d'étape autorisés |
+
+Une fois ce patch intégré à FlowPortal et une version taguée, faites pointer le sous-module dessus (`git -C flowportal checkout <tag>`, puis commit) : le patch local devient inutile et le script setup le détecte.
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE). FlowPortal est sous licence MIT ; le moteur Semgrep sous LGPL 2.1.

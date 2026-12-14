@@ -1,0 +1,28 @@
+# Configuration de SecFlow, lue par secflow.py.
+
+nom: SecFlow
+
+# Dossier où se trouve FlowPortal (sous-module git, installé par scripts/setup).
+flowportal: flowportal
+
+# Analyseur utilisé par `python secflow.py test-regles` : semgrep ou opengrep (même format de règles).
+analyseur: semgrep
+
+# Dossiers de nœuds propres à SecFlow (chargés en plus de ceux de FlowPortal).
+noeuds_supplementaires:
+  - nodes
+
+# Types d'étape autorisés. Les autres sont retirés : un workflow qui les utilise est refusé.
+# Par défaut, pas d'appels HTTP ni MCP : la surface est réduite pour l'homologation.
+# Ajoutez http_get, http_post, mcp_tools ou mcp_call ici seulement si un workflow en a besoin.
+noeuds_autorises:
+  - file_read
+  - file_write
+  - shell
+  - python
+  - transform
+  - log
+  - agent
+  - human_approval
+  - user_input
+  - sarif_summary

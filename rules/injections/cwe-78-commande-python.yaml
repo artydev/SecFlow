@@ -1,0 +1,22 @@
+rules:
+  - id: secflow.python.cwe-78.commande-shell
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Commande système construite à partir d'une valeur et passée à un shell : risque d'injection
+      de commande. Passez une liste d'arguments sans shell : subprocess.run(["ls", dossier]).
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+      - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+    metadata:
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html

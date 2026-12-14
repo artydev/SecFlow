@@ -1,0 +1,71 @@
+From f579a002ac01246677e1a7189a098eaa9563f3a8 Mon Sep 17 00:00:00 2001
+From: SecFlow <secflow@localhost>
+Date: Mon, 14 Dec 2026 11:35:10 +0100
+Subject: [PATCH] Points d'extension : FLOWPORTAL_HOME, FLOWPORTAL_EXTRA_NODES,
+ FLOWPORTAL_ALLOWED_NODES
+
+---
+ app.py            |  6 ++++++
+ nodes/__init__.py | 32 ++++++++++++++++++++++++++++++++
+ 2 files changed, 38 insertions(+)
+
+diff --git a/app.py b/app.py
+index 03477b3..40d4050 100644
+--- a/app.py
++++ b/app.py
+@@ -45,6 +45,12 @@ def _app_dirs() -> tuple:
+ 
+ RES_DIR, APP_DIR = _app_dirs()
+ 
++# Point d'extension : FLOWPORTAL_HOME désigne un autre dossier de données (workflows, library, tmp…).
++# Une distribution (SecFlow, par exemple) garde ainsi ses propres workflows sans copier FlowPortal.
++if os.environ.get("FLOWPORTAL_HOME"):
++    APP_DIR = Path(os.environ["FLOWPORTAL_HOME"]).expanduser().resolve()
++    APP_DIR.mkdir(parents=True, exist_ok=True)
++
+ 
+ def _seed(name: str) -> None:
+     """Premier lancement : copie à côté de l'exe ce qui est embarqué (sans jamais écraser)."""
+diff --git a/nodes/__init__.py b/nodes/__init__.py
+index fb4cbab..0a4e6a2 100644
+--- a/nodes/__init__.py
++++ b/nodes/__init__.py
+@@ -39,3 +39,35 @@ from . import (   # noqa: E402, F401
+     user_input_node,
+     mcp_node,
+ )
++
++
++# ── Points d'extension (facultatifs, désactivés par défaut) ──────────────────
++# FLOWPORTAL_EXTRA_NODES : fichiers .py ou dossiers de nœuds supplémentaires, séparés par os.pathsep
++#   (« ; » sous Windows, « : » ailleurs). Chaque module s'enregistre avec @register(), comme les nœuds livrés.
++# FLOWPORTAL_ALLOWED_NODES : liste des types d'étape autorisés, séparés par des virgules. Les autres sont retirés
++#   du registre : un workflow qui les utilise est refusé à la validation. Sert à réduire la surface d'un déploiement.
++def _load_extensions() -> None:
++    import importlib.util
++    import os
++    from pathlib import Path
++
++    for entry in filter(None, os.environ.get("FLOWPORTAL_EXTRA_NODES", "").split(os.pathsep)):
++        path = Path(entry).expanduser()
++        files = sorted(path.glob("*.py")) if path.is_dir() else [path]
++        for f in files:
++            if f.name.startswith("_") or f.suffix != ".py" or not f.is_file():
++                continue
++            spec = importlib.util.spec_from_file_location(f"flowportal_ext_{f.stem}", f)
++            module = importlib.util.module_from_spec(spec)
++            spec.loader.exec_module(module)
++
++    allowed = {n.strip() for n in os.environ.get("FLOWPORTAL_ALLOWED_NODES", "").split(",") if n.strip()}
++    if allowed:
++        for name in list(REGISTRY):
++            if name not in allowed:
++                REGISTRY.pop(name, None)
++                PARAMS.pop(name, None)
++                SUMMARIES.pop(name, None)
++
++
++_load_extensions()
+-- 
+2.43.0
+
