@@ -1,6 +1,4 @@
-# Configuration d'exemple — le secret est lu depuis l'environnement, plus en clair.
-import os
-
+# Configuration d'exemple avec un secret VOLONTAIREMENT écrit en clair.
 DB_PATH = "users.db"
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
+ADMIN_PASSWORD = "admin123"
 DEBUG = True

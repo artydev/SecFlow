@@ -3,7 +3,8 @@
 secflow.py — lanceur de SecFlow (distribution de FlowPortal dédiée à la sécurité).
 
     python secflow.py                    ouvre le portail SecFlow
-    python secflow.py run <workflow>     exécute un workflow en console (ex. workflows/scan_regles_seules.yaml)
+    python secflow.py run <workflow> [--input cle=valeur ...]
+                                         exécute un workflow en console (ex. workflows/scan_regles_seules.yaml)
     python secflow.py check              valide tous les workflows de SecFlow
     python secflow.py test-regles        teste chaque règle sur ses exemples (semgrep --test)
     python secflow.py noeuds             liste les types d'étape autorisés
@@ -92,7 +93,7 @@ MODULES_STDLIB = [
 PAQUETS_STDLIB = ["unittest", "email"]
 MODULES_FLOWPORTAL = ["mcp_server", "ui_launcher", "audio_client", "mcp_client", "portal", "csagent_worker", "assist"]
 # Dossiers embarqués dans SecFlow.exe et copiés à côté de lui au premier lancement (sans jamais écraser).
-A_EMBARQUER = ["rules", "outils", "nodes", "exemples"]
+A_EMBARQUER = ["rules", "outils", "nodes", "exemples", "skills"]
 
 
 def distribution(cfg: dict) -> dict:
@@ -145,7 +146,9 @@ def build(cfg: dict, fp: Path, options: list) -> int:
     # --include-raw-dir : copie telle quelle, fichiers .py compris (les règles, outils et nœuds en contiennent).
     cmd += [f"--include-raw-dir={ROOT / d}={d}" for d in A_EMBARQUER]
     if windows:
-        cmd.append("--windows-console-mode=disable")
+        # hide : pas de fenêtre de console au double-clic, mais lancé depuis une invite de commandes,
+        # l'exe y écrit et l'invite attend la fin (SecFlow.exe --run, --check, --mcp).
+        cmd.append("--windows-console-mode=hide")
         if (ROOT / "secflow.ico").is_file():
             cmd.append(f"--windows-icon-from-ico={ROOT / 'secflow.ico'}")
     for f in ("csflow.schema.json", "CSFLOW_LLM_GUIDE.md", "REFERENCE.md"):
@@ -191,13 +194,19 @@ def main(argv: list) -> int:
             if not exemples:
                 print(f"  ?  {regle.relative_to(ROOT)} : aucun fichier d'exemples")
                 continue
-            r = subprocess.run([scanner, "--test", "--metrics=off", "--config", str(regle), *map(str, exemples)],
-                               env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            ok = r.returncode == 0 and "All tests passed" in (r.stdout + r.stderr)
+            # semgrep --test n'accepte qu'un fichier cible : un appel par fichier d'exemples
+            # (une règle peut en avoir plusieurs, ex. un .config et un .json).
+            sorties, ok = [], True
+            for exemple in sorted(exemples):
+                r = subprocess.run([scanner, "--test", "--metrics=off", "--config", str(regle), str(exemple)],
+                                   env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if not (r.returncode == 0 and "All tests passed" in (r.stdout + r.stderr)):
+                    ok = False
+                    sorties.append(f"[{exemple.name}]\n" + (r.stdout + r.stderr).strip())
             print(f"  {'✓' if ok else '✗'}  {regle.relative_to(ROOT)}")
             if not ok:
                 echecs.append(regle)
-                print((r.stdout + r.stderr).strip())
+                print("\n".join(sorties))
         print(f"\n{len(regles) - len(echecs)}/{len(regles)} fichiers de règles OK")
         return 1 if echecs else 0
 
@@ -213,7 +222,8 @@ def main(argv: list) -> int:
         analyseur = cfg.get("analyseur", "semgrep")
         if analyseur in Path(argv[1]).read_text(encoding="utf-8") and not shutil.which(analyseur, path=env["PATH"]):
             sys.exit(f"{analyseur} est introuvable. Installez-le avec :\n  {py} -m pip install {analyseur}")
-        return subprocess.call([py, str(fp / "engine.py"), str(Path(argv[1]).resolve())], env=env, cwd=ROOT)
+        # Même code que SecFlow.exe --run : entrées (--input cle=valeur), code retour, étapes humaines.
+        return subprocess.call([py, str(fp / "app.py"), "--run", str(Path(argv[1]).resolve()), *argv[2:]], env=env)
     if cmd == "check":
         files = argv[1:] or sorted(glob.glob(str(ROOT / "workflows" / "*.yaml")))
         return subprocess.call([py, str(fp / "engine.py"), "--check", *files], env=env, cwd=ROOT)

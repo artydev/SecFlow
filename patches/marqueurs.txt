@@ -4,3 +4,4 @@
 0002-flowportal-distribution.patch|app.py|DISTRIBUTION = _distribution()
 0003-flowportal-nom-affiche.patch|ui/brand.js|eel.product_info()
 0004-flowportal-tasklist-encodage.patch|csagent_worker.py|return str(pid) in (out or "")
+0005-flowportal-ligne-de-commande.patch|app.py|def _ligne_de_commande(

@@ -1,0 +1,32 @@
+rules:
+  - id: secflow.csharp.cwe-13.mot-de-passe-config
+    # Les fichiers de configuration ne sont pas du C# : la règle cherche le texte lui-même,
+    # dans web.config, app.config et appsettings*.json seulement.
+    languages: [regex]
+    paths:
+      include:
+        - "*.config"
+        - "*.json"
+    severity: ERROR
+    message: >-
+      Mot de passe en clair dans un fichier de configuration : quiconque peut lire le fichier (dépôt git,
+      serveur, sauvegarde) accède à la ressource protégée. Utilisez l'authentification Windows
+      (Integrated Security=true), chiffrez la section (aspnet_regiis -pe), ou lisez le secret depuis une
+      variable d'environnement ou un coffre (user-secrets en développement, Azure Key Vault ou équivalent).
+    pattern-either:
+      # chaîne de connexion : Password=… ou pwd=… (hors valeur vide ou jeton de remplacement)
+      - pattern-regex: (?i)\b(password|pwd)\s*=\s*(?![\s;"'<]|\$\{|#\{|__|%|\{)[^;"'<]+
+      # attribut XML password="…" (<identity>, <credentials><user>, <processModel>…)
+      - pattern-regex: (?i)\bpassword\s*=\s*"(?![\s"]|\$\{|#\{|__|%)[^"]+"
+      # <appSettings> : clé qui finit par password / pwd / motdepasse / mdp, valeur non vide
+      - pattern-regex: (?i)<add\s+key\s*=\s*"[^"]*(password|passwd|pwd|motdepasse|mdp)"\s+value\s*=\s*"(?![\s"]|\$\{|#\{|__|%)[^"]+"
+      - pattern-regex: (?i)<add\s+value\s*=\s*"(?![\s"]|\$\{|#\{|__|%)[^"]+"\s+key\s*=\s*"[^"]*(password|passwd|pwd|motdepasse|mdp)"
+      # appsettings.json : propriété qui finit par password / pwd / motdepasse / mdp, valeur texte non vide
+      - pattern-regex: (?i)"[^"]*(password|passwd|pwd|motdepasse|mdp)"\s*:\s*"(?![\s"]|\$\{|#\{|__|%)[^"]+"
+    metadata:
+      cwe:
+        - "CWE-13: ASP.NET Misconfiguration: Password in Configuration File"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/13.html

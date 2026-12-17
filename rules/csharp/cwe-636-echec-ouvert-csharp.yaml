@@ -1,0 +1,49 @@
+rules:
+  - id: secflow.csharp.cwe-636.echec-ouvert
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Secret lu depuis l'environnement puis comparé sans vérifier qu'il existe : si la variable n'est pas
+      définie, la valeur attendue vaut null et un appel avec null est accepté (le contrôle échoue « ouvert »).
+      Refusez explicitement l'absence : Environment.GetEnvironmentVariable("…") ?? throw new
+      InvalidOperationException("… non configuré"), ou if (string.IsNullOrEmpty(attendu)) return false;.
+    patterns:
+      - pattern-either:
+          # comparaison directe avec la lecture de la variable
+          - pattern: $X == Environment.GetEnvironmentVariable(...)
+          - pattern: Environment.GetEnvironmentVariable(...) == $X
+          - pattern: string.Equals($X, Environment.GetEnvironmentVariable(...))
+          # propriété « => » au nom de secret qui renvoie la variable sans repli : l'analyseur C# ne sait pas
+          # relier une propriété à ses usages, on signale donc la déclaration elle-même
+          - pattern-regex: (?i)\b\w*(password|passwd|pwd|secret|key|token|motdepasse|mdp)\w*\s*=>\s*Environment\.GetEnvironmentVariable\(\s*"[^"]*"\s*\)\s*;
+          # via un champ de la même classe, initialisé sans contrôle
+          - patterns:
+              - pattern-inside: |
+                  class $C { ... $T $P = Environment.GetEnvironmentVariable(...); ... }
+              - pattern-either:
+                  - pattern: $X == $P
+                  - pattern: $P == $X
+                  - pattern: string.Equals($X, $P)
+                  - pattern: string.Equals($P, $X)
+          # via une variable locale, sans contrôle de nullité avant la comparaison
+          - patterns:
+              - pattern-inside: |
+                  var $V = Environment.GetEnvironmentVariable(...);
+                  ...
+              - pattern-not-inside: |
+                  if (string.IsNullOrEmpty($V)) ...;
+                  ...
+              - pattern-not-inside: |
+                  if ($V == null) ...;
+                  ...
+              - pattern-either:
+                  - pattern: $X == $V
+                  - pattern: $V == $X
+                  - pattern: string.Equals($X, $V)
+    metadata:
+      cwe:
+        - "CWE-636: Not Failing Securely ('Failing Open')"
+      category: security
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/636.html

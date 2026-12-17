@@ -1,0 +1,20 @@
+{
+  "ConnectionStrings": {
+    // ruleid: secflow.csharp.cwe-13.mot-de-passe-config
+    "Rh": "Server=srv-bdd;Database=Rh;User Id=app;Password=Secret42;",
+    // ok: secflow.csharp.cwe-13.mot-de-passe-config
+    "Annuaire": "Server=srv-bdd;Database=Annuaire;Trusted_Connection=True;"
+  },
+  "Smtp": {
+    // ruleid: secflow.csharp.cwe-13.mot-de-passe-config
+    "Password": "Mailer!2026",
+    // ok: secflow.csharp.cwe-13.mot-de-passe-config
+    "PasswordMinLength": 12,
+    // ok: secflow.csharp.cwe-13.mot-de-passe-config
+    "Password": ""
+  },
+  "Ldap": {
+    // ruleid: secflow.csharp.cwe-13.mot-de-passe-config
+    "BindPwd": "Ldap$2026"
+  }
+}

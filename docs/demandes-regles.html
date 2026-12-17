@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecFlow — Demander une nouvelle règle de détection</title>
+<style>
+  :root { --texte: #1f2328; --doux: #59636e; --bord: #d1d9e0; --fond: #f6f8fa; --accent: #0969da;
+          --ok: #1a7f37; --ok-fond: #dafbe1; --non: #cf222e; --non-fond: #ffebe9; --note-fond: #fff8c5; --note-bord: #d4a72c; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texte); line-height: 1.55;
+         margin: 0 auto; max-width: 960px; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .3rem; }
+  .chapeau { color: var(--doux); font-size: 1.05rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.3rem; margin: 2.6rem 0 .4rem; padding-bottom: .3rem; border-bottom: 1px solid var(--bord); }
+  h2 .num { display: inline-block; min-width: 1.8rem; height: 1.8rem; line-height: 1.8rem; text-align: center;
+            border-radius: 50%; background: var(--accent); color: #fff; font-size: .95rem; margin-right: .5rem; }
+  h3 { font-size: 1.05rem; margin: 1.6rem 0 .4rem; }
+  p { margin: .5rem 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .88em; background: var(--fond);
+         border: 1px solid var(--bord); border-radius: .3rem; padding: 0 .3rem; }
+  .demande { border-left: 4px solid var(--accent); background: var(--fond); border-radius: 0 .5rem .5rem 0;
+             padding: .7rem 1rem; margin: .7rem 0; font-style: italic; }
+  .demande::before { content: "Demande"; display: block; font-style: normal; font-size: .75rem; font-weight: 600;
+                     text-transform: uppercase; letter-spacing: .05em; color: var(--accent); margin-bottom: .2rem; }
+  .demande.refus { border-left-color: var(--non); background: var(--non-fond); }
+  .demande.refus::before { content: "Demande à recadrer"; color: var(--non); }
+  .ce-que-fait { margin: .3rem 0 1rem; color: var(--doux); }
+  .ce-que-fait b { color: var(--texte); }
+  .sommaire { background: var(--fond); border: 1px solid var(--bord); border-radius: .5rem; padding: .8rem 1.2rem; }
+  .sommaire ol { margin: .3rem 0; padding-left: 1.3rem; }
+  .sommaire a { color: var(--accent); text-decoration: none; }
+  .sommaire a:hover { text-decoration: underline; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; margin: .8rem 0; }
+  th, td { text-align: left; vertical-align: top; padding: .5rem .7rem; border-bottom: 1px solid var(--bord); }
+  th { background: var(--fond); }
+  .reponse { border: 1px solid var(--ok); background: var(--ok-fond); border-radius: .5rem; padding: 1rem 1.2rem; margin: .8rem 0; }
+  .reponse::before { content: "Réponse attendue de l'assistant"; display: block; font-size: .75rem; font-weight: 600;
+                     text-transform: uppercase; letter-spacing: .05em; color: var(--ok); margin-bottom: .4rem; }
+  .reponse ul { margin: .3rem 0; padding-left: 1.3rem; }
+  .note { background: var(--note-fond); border: 1px solid var(--note-bord); border-radius: .5rem; padding: .8rem 1rem; margin: 1rem 0; }
+  .bon-mauvais { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: .8rem 0; }
+  .bon-mauvais > div { border-radius: .5rem; padding: .8rem 1rem; }
+  .bon-mauvais .mauvais { background: var(--non-fond); border: 1px solid #ff8182; }
+  .bon-mauvais .bon { background: var(--ok-fond); border: 1px solid #aceebb; }
+  .bon-mauvais h4 { margin: 0 0 .4rem; font-size: .95rem; }
+  @media (max-width: 700px) { .bon-mauvais { grid-template-columns: 1fr; } }
+  footer { margin-top: 3rem; color: var(--doux); font-size: .88rem; border-top: 1px solid var(--bord); padding-top: 1rem; }
+</style>
+</head>
+<body>
+
+<h1>Demander une nouvelle règle de détection</h1>
+<p class="chapeau">Exemples de demandes à adresser à l'assistant (CSAgent ou un autre modèle) pour ajouter une règle CWE à
+SecFlow, du cas le plus simple au plus exigeant, et ce que l'assistant doit en faire.</p>
+
+<p>SecFlow ne trouve que les failles décrites par ses règles. Chaque nouvelle règle étend donc ce qu'il détecte sur
+<b>tous</b> les projets analysés. L'assistant suit le skill <code>skills/secflow-regle-cwe.md</code> : il écrit d'abord un
+fichier d'exemples (cas vulnérables et cas sûrs), puis la règle, la teste, et dit clairement ce qu'elle ne détecte pas.</p>
+
+<nav class="sommaire">
+  <b>Sommaire</b>
+  <ol>
+    <li><a href="#cwe">L'utilisateur donne le numéro de CWE</a></li>
+    <li><a href="#description">L'utilisateur décrit la faille, sans numéro</a></li>
+    <li><a href="#audit">L'utilisateur part d'un audit ou d'un incident</a></li>
+    <li><a href="#bulletin">L'utilisateur part d'un bulletin de sécurité</a></li>
+    <li><a href="#amelioration">L'utilisateur veut améliorer une règle existante</a></li>
+    <li><a href="#recadrer">Les demandes que l'assistant doit recadrer</a></li>
+    <li><a href="#reponse">À quoi ressemble une bonne réponse</a></li>
+    <li><a href="#conseils">Bien formuler sa demande</a></li>
+  </ol>
+</nav>
+
+<h2 id="cwe"><span class="num">1</span>L'utilisateur donne le numéro de CWE</h2>
+<p>Le cas le plus direct : la faiblesse est identifiée, il reste à choisir les appels dangereux du langage.</p>
+<div class="demande">« Ajoute une règle pour détecter la CWE-22 en C#. »</div>
+<div class="demande">« Écris une règle Semgrep pour la CWE-502 en Python. »</div>
+<p class="ce-que-fait"><b>Ce que fait l'assistant :</b> il retrouve le titre officiel de la CWE (traversée de répertoire,
+désérialisation de données non fiables), choisit les API concernées (<code>Path.Combine</code> + <code>File.ReadAllText</code>,
+<code>pickle.loads</code>) et applique la procédure du skill.</p>
+
+<h2 id="description"><span class="num">2</span>L'utilisateur décrit la faille, sans numéro</h2>
+<p>L'utilisateur sait ce qu'il veut repérer, pas sous quel numéro de CWE c'est classé.</p>
+<div class="demande">« Je veux qu'on repère les endroits où on désérialise du JSON avec <code>TypeNameHandling.All</code>. »</div>
+<div class="demande">« Détecte les cookies créés sans <code>Secure</code> ni <code>HttpOnly</code> dans nos applications ASP.NET. »</div>
+<div class="demande">« Signale les <code>catch (Exception) { }</code> vides : on avale des erreurs de sécurité. »</div>
+<p class="ce-que-fait"><b>Ce que fait l'assistant :</b> il propose la CWE correspondante (CWE-502, CWE-614 et CWE-1004,
+CWE-390) et <b>le dit</b> dans sa réponse, pour que l'utilisateur puisse corriger le classement si besoin.</p>
+
+<h2 id="audit"><span class="num">3</span>L'utilisateur part d'un audit ou d'un incident</h2>
+<p>Ce sont les demandes les plus utiles : une faille trouvée une fois devient un contrôle sur tous les projets.</p>
+<div class="demande">« Le test d'intrusion de l'application RH a trouvé une injection LDAP dans <code>AnnuaireService.cs</code>.
+Fais une règle pour qu'on la retrouve partout ailleurs. Voici l'extrait : <i>(code collé)</i> »</div>
+<div class="demande">« On a eu un incident : un mot de passe en clair dans un <code>appsettings.json</code> poussé sur le dépôt.
+Ajoute une détection. »</div>
+<p class="ce-que-fait"><b>Ce que fait l'assistant :</b> le code collé devient la première ligne <code>ruleid:</code> du fichier
+d'exemples ; il ajoute les variantes du même défaut, puis la forme corrigée en ligne <code>ok:</code>.</p>
+
+<h2 id="bulletin"><span class="num">4</span>L'utilisateur part d'un bulletin de sécurité</h2>
+<p>Un avis de l'ANSSI, du CERT-FR ou d'un éditeur décrit une attaque ; il faut la traduire en règle.</p>
+<div class="demande">« Le CERT-FR signale des attaques XXE sur <code>XmlDocument</code> avec résolution d'entités externes.
+Ajoute une règle C#. »</div>
+<p class="ce-que-fait"><b>Ce que fait l'assistant :</b> il convertit l'avis en CWE (CWE-611) et en motif de code
+(<code>XmlResolver</code> non mis à <code>null</code>, <code>DtdProcessing.Parse</code>), puis suit la procédure habituelle.</p>
+
+<h2 id="amelioration"><span class="num">5</span>L'utilisateur veut améliorer une règle existante</h2>
+<p>Une règle laisse passer un cas réel, ou se déclenche à tort.</p>
+<div class="demande">« La règle SQL C# ne voit pas les requêtes faites avec Dapper
+(<code>connection.Query("..." + nom)</code>). Étends-la. »</div>
+<div class="demande">« La règle CWE-798 me signale <code>TokenExpirationMinutes = "30"</code>, ce n'est pas un secret.
+Corrige ce faux positif. »</div>
+<p class="ce-que-fait"><b>Ce que fait l'assistant :</b> il <b>étend la règle existante</b> au lieu d'en créer une seconde, et
+ajoute d'abord le cas signalé au fichier d'exemples (<code>ruleid:</code> pour un oubli, <code>ok:</code> pour un faux positif) :
+le problème ne pourra pas revenir sans que les tests le voient.</p>
+
+<h2 id="recadrer"><span class="num">6</span>Les demandes que l'assistant doit recadrer</h2>
+<p>Certaines demandes ne peuvent pas être satisfaites telles quelles. L'assistant ne doit ni refuser sèchement ni promettre
+ce qu'une règle ne peut pas faire.</p>
+
+<div class="demande refus">« Fais une règle qui détecte toutes les failles de logique métier. »</div>
+<p class="ce-que-fait"><b>Réponse attendue :</b> une règle ne reconnaît qu'un motif de code ; la logique métier n'en a pas.
+L'assistant propose un cas précis (« une méthode de suppression sans vérification de rôle ») et rappelle que la relecture
+humaine reste nécessaire pour le reste.</p>
+
+<div class="demande refus">« Copie les règles OWASP de Semgrep dans SecFlow. »</div>
+<p class="ce-que-fait"><b>Réponse attendue :</b> refus, car la licence des règles officielles de Semgrep interdit leur usage
+dans un produit distribué ; l'assistant propose d'écrire des règles équivalentes à partir des descriptions des CWE.</p>
+
+<div class="demande refus">« Ajoute une règle COBOL. »</div>
+<p class="ce-que-fait"><b>Réponse attendue :</b> l'assistant vérifie que l'analyseur prend en charge le langage et le dit
+s'il ne le fait pas, en suggérant un analyseur dédié qui produit du SARIF (SecFlow sait l'intégrer).</p>
+
+<h2 id="reponse"><span class="num">7</span>À quoi ressemble une bonne réponse</h2>
+<p>Pour la demande « Ajoute une règle pour détecter la CWE-22 en C# » :</p>
+<div class="reponse">
+  <p>J'ai ajouté la règle <b>CWE-22 (Path Traversal)</b> pour C# :</p>
+  <ul>
+    <li><code>rules/csharp/cwe-22-chemin-csharp.yaml</code></li>
+    <li><code>rules/csharp/cwe-22-chemin-csharp.cs</code> : 4 cas vulnérables, 3 cas sûrs</li>
+  </ul>
+  <p><b>Détecte :</b> un chemin construit avec une valeur variable (<code>Path.Combine</code>, concaténation) puis passé à
+  <code>File.ReadAllText</code>, <code>File.OpenRead</code>, <code>File.Delete</code>… dans la même méthode.</p>
+  <p><b>Ne détecte pas :</b> un chemin construit dans une autre méthode ou un autre fichier, ni les accès via
+  <code>FileStream</code> avec un chemin calculé ailleurs.</p>
+  <p><b>Tests :</b> <code>✓ rules\csharp\cwe-22-chemin-csharp.yaml</code> — aucun déclenchement sur <code>exemples/</code>.</p>
+</div>
+
+<table>
+  <tr><th>Élément de la réponse</th><th>Pourquoi il est indispensable</th></tr>
+  <tr><td>Les deux fichiers créés</td><td>L'utilisateur sait quoi relire et quoi commiter.</td></tr>
+  <tr><td>Ce que la règle détecte</td><td>Décrit en termes de code, pas de façon vague (« les injections »).</td></tr>
+  <tr><td><b>Ce qu'elle ne détecte pas</b></td><td>Une règle qui promet plus qu'elle ne vérifie donne une fausse impression de sécurité.</td></tr>
+  <tr><td>La ligne de résultat des tests</td><td>Preuve que la règle fonctionne ; sans elle, la règle n'est pas « terminée ».</td></tr>
+</table>
+
+<h2 id="conseils"><span class="num">8</span>Bien formuler sa demande</h2>
+<p>Plus la demande est précise, plus la règle est juste du premier coup.</p>
+<div class="bon-mauvais">
+  <div class="mauvais">
+    <h4>Trop vague</h4>
+    <p><i>« Ajoute une règle de sécurité pour nos applis. »</i></p>
+  </div>
+  <div class="bon">
+    <h4>Précis</h4>
+    <p><i>« Ajoute une règle C# qui signale les <code>SqlCommand</code> construits par concaténation dans les projets
+    ASP.NET. Voici un exemple trouvé dans <code>Commandes.cs</code> : <code>(code)</code>. La bonne forme chez nous, c'est
+    Dapper avec paramètres. »</i></p>
+  </div>
+</div>
+<table>
+  <tr><th>À préciser</th><th>Exemple</th></tr>
+  <tr><td>Le langage</td><td>C#, Python, C…</td></tr>
+  <tr><td>La faille, par son numéro de CWE ou en mots</td><td>« CWE-22 », ou « un chemin de fichier construit avec une saisie »</td></tr>
+  <tr><td>Un extrait de code réel, si vous en avez un</td><td>Il devient le premier cas de test.</td></tr>
+  <tr><td>La forme correcte utilisée dans votre équipe</td><td>Elle devient le cas « sûr », et le conseil donné par le message.</td></tr>
+  <tr><td>La bibliothèque concernée</td><td>ADO.NET, Dapper, Entity Framework…</td></tr>
+</table>
+
+<div class="note"><b>Après l'ajout d'une règle :</b> relisez-la, lancez <code>secflow.py test-regles</code> vous-même,
+puis recompilez <code>SecFlow.exe</code> pour la distribuer. Une règle est du code : elle se relit avant d'être livrée.</div>
+
+<footer>SecFlow — procédure complète pour l'assistant : <code>skills/secflow-regle-cwe.md</code> ;
+procédure manuelle : section « Règles » du <code>README.md</code>.</footer>
+
+</body>
+</html>

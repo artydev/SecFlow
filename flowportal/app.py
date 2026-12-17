@@ -9,6 +9,8 @@ Usage (depuis le dossier workflow/) :
     python app.py            portail (une carte par workflow)
     python app.py --classic  interface classique de CSFlow
     python app.py --chat     interface de chat (CSAgent)
+    python app.py --run <workflow.yaml> [--input cle=valeur]   exécute sans interface
+    python app.py --check <workflow.yaml> ...                  valide sans exécuter
 """
 
 import os
@@ -110,7 +112,110 @@ for _name in ("workflows", "library", "csflow.schema.json", "CSFLOW_LLM_GUIDE.md
 
 # Les chemins relatifs des workflows (tmp\...) sont résolus depuis ce dossier,
 # quel que soit l'endroit d'où app.py est lancé. CSAgent doit tourner depuis ici aussi.
+_CWD_LANCEMENT = Path.cwd()          # pour --run : chemins relatifs donnés depuis l'invite de commandes
 os.chdir(APP_DIR)
+
+
+def _ligne_de_commande(mode: str, args: list) -> int:
+    """Mode « ligne de commande » : exécute ou vérifie un workflow sans ouvrir l'interface.
+
+        <exe> --run workflows/scan.yaml [--input cle=valeur ...]   exécute (code retour 0 = succès, 1 = échec)
+        <exe> --check workflows/*.yaml                            valide sans exécuter
+
+    Les chemins relatifs sont cherchés depuis le dossier d'où la commande est lancée, puis depuis le
+    dossier des données. Un workflow avec une étape humaine (human_approval, user_input) demande la
+    réponse dans la console ; il est refusé si personne ne peut répondre (tâche planifiée, redirection)."""
+    import glob
+    import yaml
+    import schema
+
+    def chemin(texte: str) -> Path:
+        p = Path(texte).expanduser()
+        if p.is_absolute():
+            return p
+        for base in (_CWD_LANCEMENT, APP_DIR):
+            if (base / p).exists():
+                return (base / p).resolve()
+        return (APP_DIR / p).resolve()
+
+    def usage() -> int:
+        print("\nUsage :\n  " + Path(sys.argv[0]).name + " --run <workflow.yaml> [--input cle=valeur ...]"
+              "\n  " + Path(sys.argv[0]).name + " --check <workflow.yaml> ...\n")
+        return 2
+
+    if mode == "--check":
+        fichiers = []
+        for a in args:
+            trouves = sorted(glob.glob(str(chemin(a)))) or sorted(glob.glob(a))
+            fichiers += [Path(f) for f in trouves] or [chemin(a)]
+        if not fichiers:
+            return usage()
+        echec = False
+        for f in fichiers:
+            if not f.is_file():
+                print(f"  ✗ {f}  introuvable")
+                echec = True
+                continue
+            problemes = schema.check(f.read_text(encoding="utf-8"))
+            if not problemes:
+                print(f"  ✓ {f.name}  aucun problème")
+                continue
+            print(schema.format_issues(f.name, problemes))
+            echec = echec or any(niveau == "error" for niveau, _, _ in problemes)
+        return 1 if echec else 0
+
+    workflow, valeurs, it = None, {}, iter(args)
+    for a in it:
+        if a == "--input" or a.startswith("--input="):
+            kv = a[len("--input="):] if a.startswith("--input=") else next(it, "")
+            if "=" not in kv:
+                print(f"--input attend cle=valeur (reçu : {kv!r})")
+                return usage()
+            cle, valeur = kv.split("=", 1)
+            valeurs[cle.strip()] = valeur
+        elif workflow is None and not a.startswith("--"):
+            workflow = a
+        else:
+            print(f"Argument inattendu : {a}")
+            return usage()
+    if not workflow:
+        return usage()
+    fichier = chemin(workflow)
+    if not fichier.is_file():
+        print(f"Workflow introuvable : {workflow}")
+        return 2
+    wf = yaml.safe_load(fichier.read_text(encoding="utf-8")) or {}
+    declares = wf.get("inputs") or {}
+    for cle in list(valeurs):
+        if cle not in declares:
+            print(f"Entrée inconnue : {cle} (déclarées : {', '.join(declares) or 'aucune'})")
+            return 2
+        v = valeurs[cle]                   # chemin relatif à l'invite de commandes → absolu
+        if v and not Path(v).is_absolute() and (_CWD_LANCEMENT / v).exists() and not (APP_DIR / v).exists():
+            valeurs[cle] = str((_CWD_LANCEMENT / v).resolve())
+    humain = any((s or {}).get("type") in ("human_approval", "user_input") for s in wf.get("steps") or [])
+    if humain and not (sys.stdin and sys.stdin.isatty()):
+        print(f"'{fichier.name}' contient une étape humaine (validation ou saisie) et personne ne peut répondre "
+              "ici (tâche planifiée, entrée redirigée). Lancez-le depuis une console ou depuis l'interface.")
+        return 2
+
+    from engine import WorkflowEngine
+    erreurs = []
+
+    def evenement(e: dict) -> None:
+        if e.get("type") in ("workflow_error", "workflow_cancelled"):
+            erreurs.append(e)
+
+    try:
+        WorkflowEngine(str(fichier), event_callback=evenement, inputs=valeurs).run()
+    except KeyboardInterrupt:
+        print("\nArrêté.")
+        return 130
+    return 1 if erreurs else 0
+
+
+if len(sys.argv) > 1 and sys.argv[1] in ("--run", "--check"):
+    sys.exit(_ligne_de_commande(sys.argv[1], sys.argv[2:]))
 
 # Mode « serveur MCP » (stdio) : CSAgent lance lui-même `CSFlow --mcp` pour piloter les workflows
 # sans interface. Doit passer avant `import eel` : aucune interface n'est démarrée.
