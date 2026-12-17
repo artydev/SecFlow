@@ -7,10 +7,10 @@ runs.jsonl
 *.bak
 workflows/.corbeille/
 
-# Fichiers que FlowPortal copie au premier lancement
-csflow.schema.json
-CSFLOW_LLM_GUIDE.md
-REFERENCE.md
+# Fichiers que FlowPortal copie au premier lancement (à la racine seulement : ceux de flowportal/ sont suivis)
+/csflow.schema.json
+/CSFLOW_LLM_GUIDE.md
+/REFERENCE.md
 
 # Python
 __pycache__/
