@@ -15,9 +15,14 @@ description: >-
   connexion sortante. Rapport par CWE dans tmp/scan/, page HTML ouverte
   dans le navigateur.
 
+# sarif et ouvrir servent aux outils qui lancent l'analyse (extension Visual Studio, scripts) :
+#   SecFlow.exe --run workflows/scan_regles_seules.yaml --input repository=C:\projet
+#               --input sarif=C:\dossier\analyse.sarif --input ouvrir=non
 inputs:
   repository: 'exemples/mon-projet'
   regles: 'rules'
+  sarif: 'tmp/scan/resultats.sarif'   # fichier SARIF produit (dossier créé au besoin)
+  ouvrir: 'oui'                       # non : la page HTML est écrite mais pas ouverte
 
 steps:
 
@@ -32,14 +37,14 @@ steps:
   - id: scan
     type: shell
     description: Analyse statique (règles CWE) vers SARIF
-    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/resultats.sarif {{ repository }}'
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output "{{ sarif }}" "{{ repository }}"'
     timeout: 900
     next: resume
 
   - id: resume
     type: sarif_summary
     description: Regroupement des résultats par CWE
-    path: 'tmp/scan/resultats.sarif'
+    path: '{{ sarif }}'
     summary_path: 'tmp/scan/bilan.json'
     next: rapport
 
@@ -66,15 +71,17 @@ steps:
       - --depot
       - '{{ repository }}'
       - --avant
-      - tmp/scan/resultats.sarif
+      - '{{ sarif }}'
       - --sortie
       - 'output/{{ run_id }}/rapport.html'
       - --date
       - '{{ now }}'
       - --mode
       - analyse par règles, sans IA
+      - --ouvrir
+      - '{{ ouvrir }}'
     next: fin
 
   - id: fin
     type: end
-    message: "{{ resume.total }} résultat(s). Page : output/{{ run_id }}/rapport.html, rapport : tmp/scan/rapport.md, SARIF : tmp/scan/resultats.sarif"
+    message: "{{ resume.total }} résultat(s). Page : output/{{ run_id }}/rapport.html, rapport : tmp/scan/rapport.md, SARIF : {{ sarif }}"

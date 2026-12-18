@@ -6,7 +6,7 @@ NOUVEAUX : ceux qu'une correction a introduits.
 
     python outils/rapport_html.py --depot exemples/mon-projet --avant tmp/scan/resultats.sarif
                                   --sortie output/<lancement>/rapport.html [--apres …] [--diff …]
-                                  [--tri …] [--mode …] [--date …] [--pas-ouvrir]
+                                  [--tri …] [--mode …] [--date …] [--pas-ouvrir | --ouvrir oui|non]
 """
 
 import argparse
@@ -204,13 +204,14 @@ def main() -> int:
     p.add_argument("--mode", default="")
     p.add_argument("--date", default="")
     p.add_argument("--pas-ouvrir", action="store_true")
+    p.add_argument("--ouvrir", default="oui", help="oui / non (non = comme --pas-ouvrir ; pour les workflows)")
     a = p.parse_args()
 
     sortie = pathlib.Path(a.sortie).resolve()
     sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text(construire(a), encoding="utf-8")
     print("Page écrite : " + str(sortie))
-    if not a.pas_ouvrir:
+    if not (a.pas_ouvrir or a.ouvrir.strip().lower() in ("non", "no", "false", "0")):
         ouvrir(sortie)
     return 0
 
