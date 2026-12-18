@@ -1,3 +1,0 @@
-# SecFlow (en plus de flowportal/requirements.txt)
-pyyaml>=6.0
-# Analyseur : Opengrep, programme autonome (pas un paquet pip) : python secflow.py opengrep

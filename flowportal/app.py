@@ -116,11 +116,70 @@ _CWD_LANCEMENT = Path.cwd()          # pour --run : chemins relatifs donnés dep
 os.chdir(APP_DIR)
 
 
+class _SortieTexte:
+    """Remplace sys.stdout / sys.stderr en ligne de commande : texte simple pour ce qui n'est pas une console,
+    et copie facultative dans un journal (--sortie)."""
+    import re as _re
+    _ANSI = _re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+    _HORS_BMP = _re.compile("[\U00010000-\U0010FFFF]\uFE0F?")
+    _TABLE = str.maketrans({**{c: "-" for c in "─━═┄┈"}, **{c: "|" for c in "│┃║"},
+                            **{c: "+" for c in "┌┐└┘├┤┬┴┼╔╗╚╝╠╣╦╩╬"},
+                            "✓": "OK", "✗": "X", "✅": "OK", "❌": "X", "⚠": "!", "⏎": " ", "→": "->",
+                            "…": "...", "•": "-", "\uFE0F": ""})
+
+    def __init__(self, flux, simple: bool, journal):
+        self.flux, self.simple, self.journal = flux, simple, journal
+        import locale
+        self.encodage = (os.environ.get("SECFLOW_SORTIE_ENCODAGE")
+                         or (locale.getpreferredencoding(False) if simple else None) or "utf-8")
+
+    def _texte(self, s: str) -> str:
+        return self._HORS_BMP.sub("", self._ANSI.sub("", s)).translate(self._TABLE)
+
+    def write(self, s: str) -> int:
+        if self.journal:
+            self.journal.write(self._texte(s))
+            self.journal.flush()
+        if self.simple:
+            self.flux.buffer.write(self._texte(s).encode(self.encodage, "replace"))
+            self.flux.buffer.flush()
+        else:
+            self.flux.write(s)
+            self.flux.flush()
+        return len(s)
+
+    def flush(self) -> None:
+        self.flux.flush()
+
+    def isatty(self) -> bool:
+        return not self.simple and self.flux.isatty()
+
+    def __getattr__(self, nom):
+        return getattr(self.flux, nom)
+
+
+def _sortie_texte(journal) -> None:
+    fichier = open(journal, "w", encoding="utf-8") if journal else None
+    for nom in ("stdout", "stderr"):
+        flux = getattr(sys, nom)
+        if flux is None:
+            continue
+        simple = not flux.isatty()
+        if simple or fichier:
+            setattr(sys, nom, _SortieTexte(flux, simple, fichier if nom == "stdout" else None))
+    if fichier:
+        print(f"(journal : {journal})")
+
+
 def _ligne_de_commande(mode: str, args: list) -> int:
     """Mode « ligne de commande » : exécute ou vérifie un workflow sans ouvrir l'interface.
 
         <exe> --run workflows/scan.yaml [--input cle=valeur ...]   exécute (code retour 0 = succès, 1 = échec)
         <exe> --check workflows/*.yaml                            valide sans exécuter
+        --sortie journal.txt     copie aussi la sortie, en texte simple, dans ce fichier
+
+    Quand la sortie n'est pas une console (Visual Studio, redirection, tâche planifiée), elle est écrite en
+    texte simple dans le code page du système : sans couleurs, cadres ni emoji, ligne par ligne.
 
     Les chemins relatifs sont cherchés depuis le dossier d'où la commande est lancée, puis depuis le
     dossier des données. Un workflow avec une étape humaine (human_approval, user_input) demande la
@@ -140,7 +199,7 @@ def _ligne_de_commande(mode: str, args: list) -> int:
 
     def usage() -> int:
         print("\nUsage :\n  " + Path(sys.argv[0]).name + " --run <workflow.yaml> [--input cle=valeur ...]"
-              "\n  " + Path(sys.argv[0]).name + " --check <workflow.yaml> ...\n")
+              " [--sortie journal.txt]\n  " + Path(sys.argv[0]).name + " --check <workflow.yaml> ...\n")
         return 2
 
     if mode == "--check":
@@ -164,9 +223,14 @@ def _ligne_de_commande(mode: str, args: list) -> int:
             echec = echec or any(niveau == "error" for niveau, _, _ in problemes)
         return 1 if echec else 0
 
-    workflow, valeurs, it = None, {}, iter(args)
+    workflow, valeurs, journal, it = None, {}, None, iter(args)
     for a in it:
-        if a == "--input" or a.startswith("--input="):
+        if a == "--sortie" or a.startswith("--sortie="):
+            journal = a[len("--sortie="):] if a.startswith("--sortie=") else next(it, "")
+            if not journal:
+                print("--sortie attend un nom de fichier")
+                return usage()
+        elif a == "--input" or a.startswith("--input="):
             kv = a[len("--input="):] if a.startswith("--input=") else next(it, "")
             if "=" not in kv:
                 print(f"--input attend cle=valeur (reçu : {kv!r})")
@@ -199,7 +263,9 @@ def _ligne_de_commande(mode: str, args: list) -> int:
               "ici (tâche planifiée, entrée redirigée). Lancez-le depuis une console ou depuis l'interface.")
         return 2
 
-    from engine import WorkflowEngine
+    from engine import WorkflowEngine          # (le moteur passe la console en UTF-8 à l'import)
+    _sortie_texte(Path(journal) if journal and Path(journal).is_absolute() else
+                  (_CWD_LANCEMENT / journal if journal else None))
     erreurs = []
 
     def evenement(e: dict) -> None:
