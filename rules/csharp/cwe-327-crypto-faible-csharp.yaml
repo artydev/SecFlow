@@ -5,17 +5,29 @@ rules:
     message: >-
       Algorithme cryptographique cassé ou obsolète (MD5, SHA-1, DES, 3DES, RC2). Pour une empreinte,
       utilisez SHA256 ; pour un mot de passe, Rfc2898DeriveBytes (PBKDF2) ; pour chiffrer, Aes.
+    # Formes courtes (avec using System.Security.Cryptography) et formes qualifiées
+    # (System.Security.Cryptography.MD5.Create(), alias, etc.) : $NS couvre tout préfixe.
     pattern-either:
       - pattern: MD5.Create(...)
+      - pattern: $NS.MD5.Create(...)
       - pattern: SHA1.Create(...)
+      - pattern: $NS.SHA1.Create(...)
       - pattern: DES.Create(...)
+      - pattern: $NS.DES.Create(...)
       - pattern: TripleDES.Create(...)
+      - pattern: $NS.TripleDES.Create(...)
       - pattern: RC2.Create(...)
+      - pattern: $NS.RC2.Create(...)
       - pattern: new MD5CryptoServiceProvider(...)
+      - pattern: new $NS.MD5CryptoServiceProvider(...)
       - pattern: new SHA1CryptoServiceProvider(...)
+      - pattern: new $NS.SHA1CryptoServiceProvider(...)
       - pattern: new SHA1Managed(...)
+      - pattern: new $NS.SHA1Managed(...)
       - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new $NS.DESCryptoServiceProvider(...)
       - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: new $NS.TripleDESCryptoServiceProvider(...)
     metadata:
       cwe:
         - "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"

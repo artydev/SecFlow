@@ -89,6 +89,10 @@ rules:
 | user input flowing to a dangerous call | `mode: taint` with `pattern-sources`, `pattern-sinks`, `pattern-sanitizers` |
 
 Lessons already learned in this repository:
+
+- A short pattern such as `MD5.Create(...)` does **not** match the fully qualified call
+  `System.Security.Cryptography.MD5.Create()`. Add a second pattern with a metavariable prefix
+  (`$NS.MD5.Create(...)`, `new $NS.SHA1Managed(...)`) and a qualified `ruleid:` case in the test file.
 - When matching a **literal's content** (`'"$STR"'` + `metavariable-regex`), add `options: constant_propagation: false`,
   or every use of a constant holding that literal is reported too.
 - A concatenation `"a" + $X + "b"` is not matched by `"a" + $X`: list both forms.

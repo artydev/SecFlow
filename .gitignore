@@ -36,3 +36,10 @@ build/
 outils/opengrep
 outils/opengrep.exe
 outils/*.download
+
+# Extension Visual Studio : fichiers de compilation
+vs/**/bin/
+vs/**/obj/
+vs/**/.vs/
+vs/*.slnx.user
+*.user
