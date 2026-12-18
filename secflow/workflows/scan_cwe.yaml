@@ -1,0 +1,256 @@
+# yaml-language-server: $schema=../flowportal/csflow.schema.json
+# ════════════════════════════════════════════════════════════════════════════
+#  Analyse CWE avec tri et correction assistés par CSAgent
+#
+#  1. Le dépôt est COPIÉ dans travail/<lancement>/ : l'original n'est jamais
+#     modifié ;
+#  2. Opengrep analyse la copie (déterministe, reproductible) ;
+#  3. CSAgent trie vrais et faux positifs, sans rien modifier ;
+#  4. un humain valide le tri ; CSAgent corrige la copie ;
+#  5. le diff des corrections est montré : un humain le relit et décide de le
+#     garder (une correction peut créer une nouvelle faille) ;
+#  6. nouvelle analyse de la copie corrigée ;
+#  7. page HTML du résultat ouverte dans le navigateur : avant et après, failles
+#     introduites par la correction signalées, tri et diff.
+#
+#  Résultat : la copie corrigée dans travail/<lancement>/ et le diff dans
+#  output/<lancement>/corrections.diff, applicable à l'original avec git apply.
+# ════════════════════════════════════════════════════════════════════════════
+name: scan-cwe
+category: Sécurité
+description: >-
+  Analyse statique mappée sur les CWE d'une copie du dépôt, tri et correction
+  assistés par CSAgent, relecture humaine du diff, nouvelle analyse. Le dépôt
+  d'origine n'est jamais modifié.
+
+inputs:
+  repository: 'exemples/mon-projet'
+  regles: 'rules'
+
+steps:
+
+  # ── 1. copie de travail ───────────────────────────────────────────────────
+  - id: copie
+    type: python
+    description: Copie du dépôt dans travail/<lancement>
+    code: |
+      import pathlib, shutil
+      source = pathlib.Path(r'''{{ repository }}''').resolve()
+      cible = pathlib.Path('travail/{{ run_id }}')
+      if not source.is_dir():
+          raise SystemExit('Dossier introuvable : ' + str(source))
+      ignores = shutil.ignore_patterns('.git', '.vs', 'bin', 'obj', 'node_modules', '__pycache__', '*.db', '*.pyc')
+      shutil.copytree(source, cible, ignore=ignores)
+      pathlib.Path('tmp/scan').mkdir(parents=True, exist_ok=True)
+      pathlib.Path('tmp/scan/verification.sarif').unlink(missing_ok=True)   # pas de résultat d'un lancement précédent
+      n = sum(1 for p in cible.rglob('*') if p.is_file())
+      print(str(n) + ' fichier(s) copié(s) de ' + str(source) + ' vers ' + str(cible))
+    next: scan
+
+  # ── 2. analyse déterministe : la source de vérité ─────────────────────────
+  # --no-git-ignore : travail/ est ignoré par git, l'analyseur l'ignorerait sinon.
+  - id: scan
+    type: shell
+    description: Analyse statique de la copie (règles CWE) vers SARIF
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/resultats.sarif travail/{{ run_id }}'
+    timeout: 900
+    next: resume
+
+  - id: resume
+    type: sarif_summary
+    description: Regroupement des résultats par CWE
+    path: 'tmp/scan/resultats.sarif'
+    summary_path: 'tmp/scan/bilan.json'
+    next_if:
+      - when: {">": [{"var": "resume.total"}, 0]}
+        goto: tri
+      - goto: page_sans_resultat
+
+  # ── 3. tri par CSAgent : il annote, il ne décide pas ──────────────────────
+  - id: tri
+    type: agent
+    description: Tri des résultats (vrais ou faux positifs)
+    prompt: |
+      Voici les résultats d'une analyse statique, groupés par CWE :
+
+      {{ resume.output }}
+
+      Pour chaque résultat, lis le code concerné dans travail/{{ run_id }} (chemins relatifs uniquement)
+      et classe-le : « vrai positif », « faux positif probable » ou « à vérifier ».
+      Justifie en une ligne. Ne modifie aucun fichier.
+    next: tri_fichier
+
+  - id: tri_fichier
+    type: file_write
+    description: Enregistrement du tri (pour la page de résultat)
+    path: 'output/{{ run_id }}/tri.md'
+    content: '{{ tri.output }}'
+    next: validation_tri
+
+  - id: validation_tri
+    type: human_approval
+    description: Validation du tri
+    message: "Tri terminé. Faire corriger par CSAgent, dans la copie, les résultats classés « vrai positif » ?"
+    on_approve: correction
+    on_reject: page_sans_correction
+
+  # ── 4. correction de la copie ─────────────────────────────────────────────
+  - id: correction
+    type: agent
+    description: Correction des vrais positifs dans la copie
+    prompt: |
+      Corrige uniquement les résultats classés « vrai positif » :
+
+      {{ tri.output }}
+
+      Travaille uniquement dans travail/{{ run_id }}, avec des chemins relatifs.
+      Règles à respecter pour ne pas créer de nouvelle faille :
+      - si une valeur de configuration (mot de passe, clé, chaîne de connexion) est lue depuis
+        l'environnement et qu'elle manque, refuse explicitement (exception, erreur) : ne laisse
+        jamais une valeur absente rendre une authentification ou un contrôle passant ;
+      - quand tu passes une valeur variable à une commande (tar, git, curl…), place « -- » juste
+        avant elle pour qu'elle ne soit pas lue comme une option ;
+      - n'utilise pas d'API marquée obsolète ; pour un mot de passe, PBKDF2 avec SHA-256 et au
+        moins 600 000 itérations (Rfc2898DeriveBytes.Pbkdf2 en C#) ;
+      - mets à jour ou supprime les commentaires devenus faux, et les imports devenus inutiles.
+      Résume chaque changement en une ligne : fichier, ligne, correction.
+    next: diff
+
+  # ── 5. diff des corrections, relu par un humain ───────────────────────────
+  - id: diff
+    type: python
+    description: Diff des corrections (original contre copie corrigée)
+    code: |
+      import difflib, pathlib
+      source = pathlib.Path(r'''{{ repository }}''').resolve()
+      copie = pathlib.Path('travail/{{ run_id }}').resolve()
+      sortie = pathlib.Path('output/{{ run_id }}/corrections.diff')
+      ignores = {'.git', '.vs', 'bin', 'obj', 'node_modules', '__pycache__'}
+
+      def fichiers(racine):
+          return {p.relative_to(racine).as_posix() for p in racine.rglob('*')
+                  if p.is_file() and not ignores.intersection(p.relative_to(racine).parts)
+                  and p.suffix not in ('.db', '.pyc')}
+
+      def lignes(chemin):
+          try:
+              return chemin.read_text(encoding='utf-8').splitlines(keepends=True)
+          except (FileNotFoundError, UnicodeDecodeError):
+              return None
+
+      morceaux, changes = [], []
+      for rel in sorted(fichiers(source) | fichiers(copie)):
+          avant, apres = lignes(source / rel), lignes(copie / rel)
+          if avant == apres or (avant is None and apres is None):
+              continue
+          d = list(difflib.unified_diff(avant or [], apres or [],
+                                        'a/' + rel if avant is not None else '/dev/null',
+                                        'b/' + rel if apres is not None else '/dev/null'))
+          if d:
+              if not d[-1].endswith('\n'):
+                  d[-1] += '\n'
+              morceaux.append(''.join(d))
+              plus = sum(1 for l in d if l.startswith('+') and not l.startswith('+++'))
+              moins = sum(1 for l in d if l.startswith('-') and not l.startswith('---'))
+              changes.append('  ' + rel + '  (+' + str(plus) + ' -' + str(moins) + ')')
+
+      sortie.parent.mkdir(parents=True, exist_ok=True)
+      texte = ''.join(morceaux)
+      sortie.write_text(texte, encoding='utf-8')
+      if not changes:
+          print('Aucune modification dans la copie.')
+      else:
+          print(str(len(changes)) + ' fichier(s) modifié(s) — diff complet : ' + str(sortie))
+          print('\n'.join(changes))
+          print()
+          print(texte if len(texte) < 12000 else texte[:12000] + '\n[… diff tronqué, voir le fichier]')
+    next: revue
+
+  - id: revue
+    type: human_approval
+    description: Relecture humaine des corrections
+    message: |
+      Relisez les corrections de CSAgent avant de les garder. Une correction peut créer une nouvelle faille
+      (contrôle qui laisse passer quand une valeur manque, option injectée dans une commande…).
+
+      {{ diff.output }}
+
+      Garder ces corrections et relancer l'analyse sur la copie corrigée ?
+    on_approve: verification
+    on_reject: page_corrections_rejetees
+
+  # ── 6. nouvelle analyse de la copie corrigée ──────────────────────────────
+  - id: verification
+    type: shell
+    description: Nouvelle analyse de la copie corrigée
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/verification.sarif travail/{{ run_id }}'
+    timeout: 900
+    continue_on_error: true
+    next: bilan_final
+
+  - id: bilan_final
+    type: sarif_summary
+    description: Résultats restants après correction
+    path: 'tmp/scan/verification.sarif'
+    summary_path: 'output/{{ run_id }}/bilan_apres_correction.json'
+    next: page
+
+  # ── 7. page HTML du résultat, ouverte dans le navigateur ──────────────────
+  # Une étape par fin possible ; toutes appellent outils/rapport_html.py.
+  - id: page
+    type: python
+    description: Page HTML du résultat (avant et après correction)
+    script: outils/rapport_html.py
+    args: [--depot, '{{ repository }}', --avant, tmp/scan/resultats.sarif, --apres, tmp/scan/verification.sarif,
+           --diff, 'output/{{ run_id }}/corrections.diff', --tri, 'output/{{ run_id }}/tri.md',
+           --sortie, 'output/{{ run_id }}/rapport.html', --date, '{{ now }}', --mode, 'analyse et correction avec CSAgent']
+    continue_on_error: true
+    next: fin
+
+  - id: page_sans_resultat
+    type: python
+    description: Page HTML du résultat (aucun résultat)
+    script: outils/rapport_html.py
+    args: [--depot, '{{ repository }}', --avant, tmp/scan/resultats.sarif,
+           --sortie, 'output/{{ run_id }}/rapport.html', --date, '{{ now }}', --mode, 'analyse avec CSAgent']
+    continue_on_error: true
+    next: fin_sans_resultat
+
+  - id: page_sans_correction
+    type: python
+    description: Page HTML du résultat (tri sans correction)
+    script: outils/rapport_html.py
+    args: [--depot, '{{ repository }}', --avant, tmp/scan/resultats.sarif, --tri, 'output/{{ run_id }}/tri.md',
+           --sortie, 'output/{{ run_id }}/rapport.html', --date, '{{ now }}', --mode, 'tri par CSAgent, sans correction']
+    continue_on_error: true
+    next: fin_sans_correction
+
+  - id: page_corrections_rejetees
+    type: python
+    description: Page HTML du résultat (corrections rejetées)
+    script: outils/rapport_html.py
+    args: [--depot, '{{ repository }}', --avant, tmp/scan/resultats.sarif, --tri, 'output/{{ run_id }}/tri.md',
+           --diff, 'output/{{ run_id }}/corrections.diff',
+           --sortie, 'output/{{ run_id }}/rapport.html', --date, '{{ now }}', --mode, 'corrections rejetées à la relecture']
+    continue_on_error: true
+    next: fin_corrections_rejetees
+
+  - id: fin_sans_resultat
+    type: end
+    message: "Aucune règle ne s'est déclenchée sur {{ repository }}. Copie : travail/{{ run_id }}"
+
+  - id: fin_sans_correction
+    type: end
+    message: "Tri terminé, aucune correction. SARIF : tmp/scan/resultats.sarif"
+
+  - id: fin_corrections_rejetees
+    type: end
+    message: "Corrections rejetées. Elles restent consultables : copie travail/{{ run_id }}, diff output/{{ run_id }}/corrections.diff. L'original n'a pas été modifié."
+
+  - id: fin
+    type: end
+    message: >-
+      Avant correction : {{ resume.total }} résultat(s) ; après : {{ bilan_final.total }}.
+      Copie corrigée : travail/{{ run_id }}. Diff : output/{{ run_id }}/corrections.diff.
+      L'original n'a pas été modifié ; pour lui appliquer les corrections après relecture, placez-vous
+      dans le dossier analysé et lancez : git apply <chemin du diff>.

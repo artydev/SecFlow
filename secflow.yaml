@@ -8,8 +8,9 @@ sous_titre: Analyse de sécurité du code, mappée sur les CWE. Lancez une analy
 # Dossier où se trouve FlowPortal (sous-module git, installé par scripts/setup).
 flowportal: flowportal
 
-# Analyseur utilisé par `python secflow.py test-regles` : semgrep ou opengrep (même format de règles).
-analyseur: semgrep
+# Analyseur : opengrep (binaire autonome, sans Python, licence LGPL). Les workflows appellent `opengrep scan`.
+# Pour revenir à Semgrep : analyseur: semgrep, et `semgrep scan … --metrics=off` dans les workflows.
+analyseur: opengrep
 
 # Dossiers de nœuds propres à SecFlow (chargés en plus de ceux de FlowPortal).
 noeuds_supplementaires:

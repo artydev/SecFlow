@@ -5,7 +5,7 @@ Analyse de sécurité du code, mappée sur les CWE, avec tri et correction assis
 SecFlow est une **distribution de [FlowPortal](https://github.com/artydev/FlowPortal)** dédiée à la sécurité. Il ne copie pas FlowPortal : il l'utilise comme sous-module git, à une version fixée, et lui ajoute ses propres règles, workflows et nœuds.
 
 ```
-Règles CWE ──► Analyse Semgrep ──► SARIF ──► Regroupement par CWE ──► Tri par CSAgent
+Règles CWE ──► Analyse Opengrep ─► SARIF ──► Regroupement par CWE ──► Tri par CSAgent
                                                                          │
        Portail (cartes, historique) ◄── Nouvelle analyse ◄── Correction ◄┴─ Validation humaine
 ```
@@ -25,7 +25,15 @@ sh scripts/setup.sh          # Linux / WSL
 scripts\setup.bat            # Windows
 ```
 
-Le script récupère FlowPortal (sous-module `flowportal/`), lui applique les points d'extension (`patches/`) et installe les dépendances (PyYAML, Semgrep, Eel).
+Le script récupère FlowPortal (sous-module `flowportal/`), lui applique les points d'extension (`patches/`) et installe les dépendances (PyYAML, Eel).
+
+**Analyseur** : SecFlow utilise [Opengrep](https://github.com/opengrep/opengrep), fork libre de Semgrep (licence LGPL 2.1), qui se présente sous la forme d'un **programme autonome, sans Python**. Pour le télécharger dans `outils/` :
+
+```
+python secflow.py opengrep
+```
+
+Sans accès à GitHub, téléchargez `opengrep_windows_x86.exe` sur la [page des versions](https://github.com/opengrep/opengrep/releases) depuis un autre poste, renommez-le `opengrep.exe` et posez-le dans `outils/`. Gardez sa licence (LGPL) avec lui si vous le redistribuez.
 
 **Réseau avec proxy** : définissez `HTTPS_PROXY` avant le script, ou pour git seul : `git -c http.proxy=http://proxy:port submodule update --init`. Sur l'intranet sans proxy, retirez la variable.
 
@@ -39,6 +47,7 @@ Le script récupère FlowPortal (sous-module `flowportal/`), lui applique les po
 | `python secflow.py check` | valide les workflows |
 | `python secflow.py test-regles` | teste chaque règle sur ses exemples |
 | `python secflow.py noeuds` | liste les types d'étape autorisés |
+| `python secflow.py opengrep` | télécharge Opengrep dans `outils/` |
 
 Les résultats sont écrits dans `tmp/scan/` : `resultats.sarif` (lisible par VS Code, GitHub, GitLab), `bilan.json` (nombre de résultats par CWE) et `rapport.md`.
 
@@ -54,7 +63,7 @@ python secflow.py build
 Produit **un seul fichier**, `build/SecFlow.exe`, à distribuer tel quel. Copié dans un dossier vide et lancé, il crée à côté de lui, au premier lancement, `workflows/`, `rules/`, `outils/`, `nodes/`, `exemples/`, `tmp/` et `output/`, sans jamais écraser un fichier existant.
 
 - **Configuration intégrée** : `secflow.yaml` est lu à la compilation et embarqué (`distribution.json`). Les types d'étape autorisés sont **imposés** par l'exe : ni une variable d'environnement ni un fichier modifié ne peuvent les élargir. Modifier `secflow.yaml` demande de recompiler.
-- **Python n'est pas nécessaire** sur le poste cible, l'analyseur si : `opengrep.exe` posé dans `outils/` à côté de l'exe (binaire autonome), ou Semgrep installé par pip (ses dossiers `Scripts` sont ajoutés au `PATH` automatiquement).
+- **Python n'est pas nécessaire** sur le poste cible, l'analyseur si : `opengrep.exe` dans `outils/`. S'il y est au moment de la compilation, il est **embarqué dans SecFlow.exe** et copié à côté de lui au premier lancement : un seul fichier à distribuer, rien d'autre à installer.
 - **Mise à jour** : un nouvel `SecFlow.exe` ne remplace pas les dossiers déjà créés. Pour reprendre les règles ou workflows livrés, renommez l'ancien dossier (`rules` → `rules.ancien`) avant de relancer.
 - **Compilateur C** : Nuitka télécharge MinGW64 s'il n'en trouve pas (passer par le proxy si besoin). Les options après `build` sont transmises à Nuitka, par exemple `python secflow.py build --msvc=latest`.
 - **Ligne de commande** : l'exe exécute un workflow sans ouvrir l'interface, par exemple dans un script ou une tâche planifiée :
@@ -108,11 +117,11 @@ Ces règles sont écrites pour SecFlow et publiées sous licence MIT. Les règle
 `secflow.yaml` liste les **types d'étape autorisés**. Par défaut, ni appels HTTP ni MCP : un workflow qui en utilise est refusé à la validation. Ajoutez-les seulement si un workflow en a besoin.
 
 Pour l'homologation, retenez aussi :
-- Semgrep est lancé avec `--metrics=off` et sans vérification de version : aucune connexion sortante pendant l'analyse ;
+- Opengrep n'envoie pas de statistiques d'usage : aucune connexion sortante pendant l'analyse ;
 - CSAgent doit tourner avec un compte aux droits limités, sur une copie du code ;
 - l'IA (Albert API ou modèle interne) n'est appelée que par `scan_cwe.yaml`.
 
-**Opengrep** (licence LGPL, fonctionne sous Windows) peut remplacer Semgrep : même format de règles, même SARIF. Remplacez `semgrep` par `opengrep` dans les workflows et dans `secflow.yaml`.
+**Semgrep** peut remplacer Opengrep : même format de règles, même SARIF. Mettez `analyseur: semgrep` dans `secflow.yaml` et `semgrep scan … --metrics=off` dans les workflows. Attention : Semgrep ignore par défaut les dossiers `build`, `dist`, `vendor` et `node_modules`, même avec `--no-git-ignore` ; il demande aussi Python et pip sur le poste.
 
 ## Organisation du dépôt
 

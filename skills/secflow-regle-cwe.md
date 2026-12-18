@@ -29,7 +29,7 @@ trustworthy. Never deliver a rule without its test file, and never report it as 
 5. **Run the tests**: `python secflow.py test-regles` (or `SecFlow.exe` users: ask the user to run it). Every line
    must be `✓`. If a test fails, fix the **rule**, never the test, unless the test itself was wrong — say which.
 6. **Check for noise**: scan `exemples/` with the new rule
-   (`semgrep scan --config rules/<famille>/<fichier>.yaml --metrics=off --no-git-ignore exemples`) and look at every
+   (`opengrep scan --config rules/<famille>/<fichier>.yaml --no-git-ignore exemples`) and look at every
    finding. A rule that fires on safe code in the example project needs tightening before delivery.
 7. **Update `README.md`**: add the CWE to the `rules/` tree in the "Règles" section.
 8. **Report**: the two file paths, what the rule detects, **what it does not detect** (see Limits), and the test
@@ -101,11 +101,11 @@ Lessons already learned in this repository:
   empty values and placeholders (`#{…}`, `${…}`, `__…__`, `%…%`). Annotate tests with the file's own comment
   (`<!-- ruleid: … -->` in XML); in a JSON test file `// ruleid: …` works, as the rule does not parse it. See
   `rules/csharp/cwe-13-mot-de-passe-config.yaml`, which has one test file per format.
-- `semgrep --test` takes **one target file**: with several test files, run it once per file
-  (`secflow.py test-regles` does).
-- Test a pattern quickly before writing the rule: `semgrep --metrics=off --lang csharp -e '<pattern>' <file>`.
+- SecFlow runs **Opengrep** (`opengrep scan`, `opengrep test rules`), not Semgrep: same rule format. Opengrep has
+  no `--metrics` option; do not add one. (With Semgrep, `semgrep --test` takes one target file per call.)
+- Test a pattern quickly before writing the rule: `opengrep scan --lang csharp -e '<pattern>' <file>`.
   "Invalid pattern" means the parser does not accept that form at all: try another, do not insist.
-- Taint mode follows data **within one function** in Semgrep CE; across functions in the same file only with
+- Taint mode follows data **within one function** by default; across functions in the same file only with
   Opengrep `--taint-intrafile`; never across files. Say so in the Limits of your report.
 
 ## Limits to state in the report

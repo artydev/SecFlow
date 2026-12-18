@@ -32,7 +32,7 @@ steps:
   - id: scan
     type: shell
     description: Analyse statique (règles CWE) vers SARIF
-    cmd: 'semgrep scan --config {{ regles }} --metrics=off --no-git-ignore --sarif --output tmp/scan/resultats.sarif {{ repository }}'
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/resultats.sarif {{ repository }}'
     timeout: 900
     next: resume
 

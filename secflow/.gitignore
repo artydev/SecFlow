@@ -1,0 +1,38 @@
+# Sorties des analyses et données locales du portail
+tmp/
+travail/
+documents/
+output/
+runs.jsonl
+*.bak
+workflows/.corbeille/
+
+# Fichiers que FlowPortal copie au premier lancement (à la racine seulement : ceux de flowportal/ sont suivis)
+/csflow.schema.json
+/CSFLOW_LLM_GUIDE.md
+/REFERENCE.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Base de l'exemple
+exemples/mon-projet/users.db
+
+# Secrets locaux
+.env
+mcp.json
+
+# Fichiers de travail de CSAgent
+csagent.log
+csagent.pid
+csflow_worker_*/
+
+# Compilation Nuitka
+build/
+
+# Opengrep téléchargé (python secflow.py opengrep) : binaire de ~45 Mo, pas dans git
+outils/opengrep
+outils/opengrep.exe
+outils/*.download

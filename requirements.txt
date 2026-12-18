@@ -1,4 +1,3 @@
 # SecFlow (en plus de flowportal/requirements.txt)
 pyyaml>=6.0
-semgrep>=1.100
-# Alternative libre sous LGPL, fonctionne aussi sous Windows : opengrep (même format de règles).
+# Analyseur : Opengrep, programme autonome (pas un paquet pip) : python secflow.py opengrep

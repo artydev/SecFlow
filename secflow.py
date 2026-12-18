@@ -6,8 +6,9 @@ secflow.py — lanceur de SecFlow (distribution de FlowPortal dédiée à la sé
     python secflow.py run <workflow> [--input cle=valeur ...]
                                          exécute un workflow en console (ex. workflows/scan_regles_seules.yaml)
     python secflow.py check              valide tous les workflows de SecFlow
-    python secflow.py test-regles        teste chaque règle sur ses exemples (semgrep --test)
+    python secflow.py test-regles        teste chaque règle sur ses exemples (opengrep test)
     python secflow.py noeuds             liste les types d'étape autorisés
+    python secflow.py opengrep [version] télécharge Opengrep dans outils/ (proxy : variable HTTPS_PROXY)
     python secflow.py build              compile SecFlow avec Nuitka : un seul fichier build/SecFlow.exe
 
 Le lanceur ne modifie pas FlowPortal : il lui passe trois variables d'environnement
@@ -67,7 +68,9 @@ def environment(cfg: dict) -> dict:
             continue
         if p and Path(p).is_dir() and p not in scripts:
             scripts.append(p)
-    env["PATH"] = os.pathsep.join(scripts + [env.get("PATH", "")])
+    # Opengrep : posé dans outils/, ou installé par son script (~/.opengrep/cli/latest).
+    opengrep = [str(ROOT / "outils"), str(Path.home() / ".opengrep" / "cli" / "latest")]
+    env["PATH"] = os.pathsep.join(opengrep + scripts + [env.get("PATH", "")])
     env["FLOWPORTAL_HOME"] = str(ROOT)
     env["FLOWPORTAL_NOM"] = str(cfg.get("nom", "SecFlow"))            # nom affiché par l'interface
     env["FLOWPORTAL_SOUS_TITRE"] = str(cfg.get("sous_titre", ""))
@@ -104,6 +107,7 @@ def distribution(cfg: dict) -> dict:
                    "C:/Python3*/Scripts"]
     else:
         scripts = ["$HOME/.local/bin"]
+    opengrep = ["%USERPROFILE%/.opengrep/cli/latest"] if windows else ["$HOME/.opengrep/cli/latest"]
     return {
         "nom": cfg.get("nom", "SecFlow"),
         "sous_titre": cfg.get("sous_titre", ""),
@@ -117,9 +121,55 @@ def distribution(cfg: dict) -> dict:
             "FLOWPORTAL_EXTRA_NODES": os.pathsep.join("{app}/" + d for d in cfg["noeuds_supplementaires"]),
             "FLOWPORTAL_ALLOWED_NODES": ",".join(cfg["noeuds_autorises"]),
         },
-        # Analyseur : opengrep.exe dans outils/, sinon semgrep installé par pip.
-        "path": ["{app}/outils", *scripts],
+        # Analyseur : opengrep.exe dans outils/ (à côté de l'exe), sinon installé par son script.
+        "path": ["{app}/outils", *opengrep, *scripts],
     }
+
+
+AIDE_ANALYSEUR = {
+    "opengrep": "opengrep est introuvable. Téléchargez opengrep_windows_x86.exe (Windows) ou opengrep_manylinux_x86\n"
+                "(Linux) sur https://github.com/opengrep/opengrep/releases, renommez-le opengrep.exe (opengrep)\n"
+                "et posez-le dans le dossier outils de SecFlow.",
+    "semgrep": f"semgrep est introuvable. Installez-le avec :\n  {sys.executable} -m pip install semgrep",
+}
+
+
+OPENGREP_VERSION = "v1.33.1"      # à partir de la 2.0, la version Windows devient une archive (exe + DLL)
+
+
+def telecharger_opengrep(version: str) -> int:
+    """Télécharge le binaire autonome d'Opengrep dans outils/ (https://github.com/opengrep/opengrep/releases)."""
+    import platform
+    import urllib.request
+    if os.name == "nt":
+        fichier, cible = "opengrep_windows_x86.exe", "opengrep.exe"
+    elif sys.platform == "darwin":
+        fichier = "opengrep_osx_arm64" if platform.machine() == "arm64" else "opengrep_osx_x86"
+        cible = "opengrep"
+    else:
+        fichier = "opengrep_manylinux_aarch64" if platform.machine() in ("aarch64", "arm64") else "opengrep_manylinux_x86"
+        cible = "opengrep"
+    url = f"https://github.com/opengrep/opengrep/releases/download/{version}/{fichier}"
+    dest = ROOT / "outils" / cible
+    print(f"Téléchargement de {url}\n  vers {dest}", flush=True)
+    tmp = dest.with_name(dest.name + ".download")
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:   # suit HTTPS_PROXY
+            shutil.copyfileobj(r, f)
+    except Exception as e:
+        tmp.unlink(missing_ok=True)
+        print(f"Échec : {e}\nSans accès à GitHub, téléchargez le fichier ailleurs et posez-le dans outils/ sous le nom {cible}.")
+        return 1
+    if tmp.stat().st_size < 1_000_000:
+        tmp.unlink()
+        print("Fichier reçu trop petit : page d'erreur du proxy ou version inexistante.")
+        return 1
+    tmp.replace(dest)
+    if os.name != "nt":
+        dest.chmod(0o755)
+    r = subprocess.run([str(dest), "--version"], capture_output=True, text=True)
+    print(f"Opengrep {r.stdout.strip() or '?'} installé. Il sera embarqué dans SecFlow.exe à la prochaine compilation.")
+    return 0 if r.returncode == 0 else 1
 
 
 def build(cfg: dict, fp: Path, options: list) -> int:
@@ -168,8 +218,12 @@ def build(cfg: dict, fp: Path, options: list) -> int:
     print(f"\nSecFlow compilé : {sortie / exe}")
     print("  Un seul fichier à distribuer. Copiez-le dans un dossier vide et lancez-le : au premier lancement,")
     print("  il crée à côté de lui workflows, rules, outils, nodes, exemples, tmp et output.")
-    print("  Python n'est pas nécessaire sur le poste ; l'analyseur l'est : opengrep.exe dans outils,")
-    print("  ou semgrep installé par pip.")
+    if any((ROOT / "outils" / n).is_file() for n in ("opengrep.exe", "opengrep")):
+        print("  Opengrep est embarqué : rien d'autre à installer sur le poste (ni Python, ni analyseur).")
+    else:
+        print("  ATTENTION : Opengrep n'est pas embarqué (outils/ ne le contient pas). Lancez d'abord")
+        print("  `python secflow.py opengrep`, puis recompilez ; sinon posez opengrep.exe dans le dossier outils")
+        print("  créé à côté de l'exe.")
     return 0
 
 
@@ -177,15 +231,21 @@ def main(argv: list) -> int:
     cfg = load_config()
     cmd = argv[0] if argv else "portal"
 
+    if cmd == "opengrep":
+        return telecharger_opengrep(argv[1] if len(argv) > 1 else OPENGREP_VERSION)
+
     if cmd == "test-regles":
         env = environment(cfg)
-        scanner = next(filter(None, (shutil.which(n, path=env["PATH"])
-                                     for n in (cfg.get("analyseur", "semgrep"), "semgrep", "opengrep"))), None)
+        analyseur = cfg.get("analyseur", "opengrep")
+        scanner = shutil.which(analyseur, path=env["PATH"])
         if not scanner:
-            sys.exit(f"Ni semgrep ni opengrep n'est installé : {sys.executable} -m pip install semgrep")
+            sys.exit(AIDE_ANALYSEUR.get(analyseur, f"{analyseur} est introuvable."))
+        if analyseur == "opengrep":
+            # opengrep test : tous les fichiers d'exemples de chaque règle, Windows compris.
+            return subprocess.call([scanner, "test", str(ROOT / "rules")], env=env)
         if os.name != "nt":
             return subprocess.call([scanner, "--test", "--metrics=off", str(ROOT / "rules")], env=env)
-        # Sous Windows, `semgrep --test` lance un processus par règle en parallèle ; ils se disputent
+        # Semgrep sous Windows : `semgrep --test` lance un processus par règle en parallèle ; ils se disputent
         # ~/.semgrep/settings.yml, que Windows verrouille (PermissionError). On teste donc une règle à la fois.
         echecs = []
         regles = sorted((ROOT / "rules").rglob("*.yaml"))
@@ -219,9 +279,9 @@ def main(argv: list) -> int:
     if cmd == "run":
         if len(argv) < 2:
             sys.exit("Usage : python secflow.py run workflows/<fichier>.yaml")
-        analyseur = cfg.get("analyseur", "semgrep")
+        analyseur = cfg.get("analyseur", "opengrep")
         if analyseur in Path(argv[1]).read_text(encoding="utf-8") and not shutil.which(analyseur, path=env["PATH"]):
-            sys.exit(f"{analyseur} est introuvable. Installez-le avec :\n  {py} -m pip install {analyseur}")
+            sys.exit(AIDE_ANALYSEUR.get(analyseur, f"{analyseur} est introuvable."))
         # Même code que SecFlow.exe --run : entrées (--input cle=valeur), code retour, étapes humaines.
         return subprocess.call([py, str(fp / "app.py"), "--run", str(Path(argv[1]).resolve()), *argv[2:]], env=env)
     if cmd == "check":

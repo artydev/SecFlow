@@ -31,3 +31,8 @@ csflow_worker_*/
 
 # Compilation Nuitka
 build/
+
+# Opengrep téléchargé (python secflow.py opengrep) : binaire de ~45 Mo, pas dans git
+outils/opengrep
+outils/opengrep.exe
+outils/*.download

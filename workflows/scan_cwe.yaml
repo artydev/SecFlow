@@ -4,7 +4,7 @@
 #
 #  1. Le dépôt est COPIÉ dans travail/<lancement>/ : l'original n'est jamais
 #     modifié ;
-#  2. Semgrep analyse la copie (déterministe, reproductible) ;
+#  2. Opengrep analyse la copie (déterministe, reproductible) ;
 #  3. CSAgent trie vrais et faux positifs, sans rien modifier ;
 #  4. un humain valide le tri ; CSAgent corrige la copie ;
 #  5. le diff des corrections est montré : un humain le relit et décide de le
@@ -48,11 +48,11 @@ steps:
     next: scan
 
   # ── 2. analyse déterministe : la source de vérité ─────────────────────────
-  # --no-git-ignore : travail/ est ignoré par git, Semgrep l'analyserait sinon à vide.
+  # --no-git-ignore : travail/ est ignoré par git, l'analyseur l'ignorerait sinon.
   - id: scan
     type: shell
     description: Analyse statique de la copie (règles CWE) vers SARIF
-    cmd: 'semgrep scan --config {{ regles }} --metrics=off --no-git-ignore --sarif --output tmp/scan/resultats.sarif travail/{{ run_id }}'
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/resultats.sarif travail/{{ run_id }}'
     timeout: 900
     next: resume
 
@@ -183,7 +183,7 @@ steps:
   - id: verification
     type: shell
     description: Nouvelle analyse de la copie corrigée
-    cmd: 'semgrep scan --config {{ regles }} --metrics=off --no-git-ignore --sarif --output tmp/scan/verification.sarif travail/{{ run_id }}'
+    cmd: 'opengrep scan --config {{ regles }} --no-git-ignore --sarif --output tmp/scan/verification.sarif travail/{{ run_id }}'
     timeout: 900
     continue_on_error: true
     next: bilan_final

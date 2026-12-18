@@ -1,0 +1,32 @@
+# Configuration de SecFlow, lue par secflow.py.
+
+nom: SecFlow
+
+# Sous-titre affiché sous le nom, en haut du portail.
+sous_titre: Analyse de sécurité du code, mappée sur les CWE. Lancez une analyse en un clic.
+
+# Dossier où se trouve FlowPortal (sous-module git, installé par scripts/setup).
+flowportal: flowportal
+
+# Analyseur : opengrep (binaire autonome, sans Python, licence LGPL). Les workflows appellent `opengrep scan`.
+# Pour revenir à Semgrep : analyseur: semgrep, et `semgrep scan … --metrics=off` dans les workflows.
+analyseur: opengrep
+
+# Dossiers de nœuds propres à SecFlow (chargés en plus de ceux de FlowPortal).
+noeuds_supplementaires:
+  - nodes
+
+# Types d'étape autorisés. Les autres sont retirés : un workflow qui les utilise est refusé.
+# Par défaut, pas d'appels HTTP ni MCP : la surface est réduite pour l'homologation.
+# Ajoutez http_get, http_post, mcp_tools ou mcp_call ici seulement si un workflow en a besoin.
+noeuds_autorises:
+  - file_read
+  - file_write
+  - shell
+  - python
+  - transform
+  - log
+  - agent
+  - human_approval
+  - user_input
+  - sarif_summary
